@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Beckmann-Coin Hash-Rennen</title>
+<meta name="theme-color" content="#04070e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ffc83d'/%3E%3Ccircle cx='32' cy='32' r='24' fill='none' stroke='%232a1c00' stroke-opacity='.3' stroke-width='3'/%3E%3Ctext x='32' y='44' font-family='Arial,sans-serif' font-weight='700' font-size='34' text-anchor='middle' fill='%232a1c00'%3EB%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: Leitstand einer Rennstrecke für Rechner – technisch, live, ein bisschen Show.
+   IDEA: Telemetrie-Wand eines Rechenzentrums: Racer = Datenpakete auf Glasfaser-Bahnen.
+   PICTURE: Die Rennbahn (Canvas) mit leuchtenden Paketen, Block-Checkpoints und Hash-Funken.
+   COLOUR and TYPE: tiefes Nachtblau, Cyan als Leitfarbe, Beckmann-Gold für Coins; Chakra Petch + IBM Plex.
+   LAYOUT: Zuschauer = eine ruhige Spalte (Handy). Master = Rennbahn groß links, Pult rechts, Kette unten. */
+:root{
+  color-scheme:dark;
+  --bg:#04070e; --panel:rgba(12,19,36,.86); --panel2:#111b33; --line:#1d2a48; --line2:#2a3b63;
+  --text:#e9f1ff; --muted:#8a98bb; --cyan:#3ee6ff; --mag:#ff4fd8; --gold:#ffc83d; --gold-ink:#2a1c00;
+  --good:#3dffa2; --bad:#ff5a76;
+  --f-d:'Chakra Petch','Segoe UI',system-ui,sans-serif;
+  --f-b:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --f-m:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r:12px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font:16px/1.5 var(--f-b);overflow-x:clip;min-height:100vh;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0);
+  background:
+    radial-gradient(1200px 600px at 85% -10%,rgba(62,230,255,.10),transparent 60%),
+    radial-gradient(900px 500px at -10% 110%,rgba(255,79,216,.08),transparent 60%),
+    linear-gradient(rgba(62,230,255,.035) 1px,transparent 1px) 0 0/36px 36px,
+    linear-gradient(90deg,rgba(62,230,255,.035) 1px,transparent 1px) 0 0/36px 36px,
+    var(--bg);background-attachment:fixed}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+h1,h2,h3{font-family:var(--f-d);margin:0;text-wrap:balance;line-height:1.1}
+.mono{font-family:var(--f-m);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.hz{color:var(--gold);font-weight:600}
+.nowrap{white-space:nowrap}
+
+/* Kopfzeile */
+.top{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:rgba(4,7,14,.7);backdrop-filter:blur(8px);position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:12px}
+.coin{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font:700 21px var(--f-d);color:var(--gold-ink);
+  background:radial-gradient(circle at 35% 28%,#fff1b8,var(--gold) 52%,#b8831a);box-shadow:inset 0 0 0 3px rgba(42,28,0,.28),0 0 18px rgba(255,200,61,.35)}
+.brand b{display:block;font:700 19px/1.1 var(--f-d);letter-spacing:.02em}
+.brand div>span{display:block;font-size:12.5px;color:var(--muted)}
+.top .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 11px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.good{color:var(--good);border-color:rgba(61,255,162,.35)}
+.pill.warn{color:var(--gold);border-color:rgba(255,200,61,.35)}
+.pill.info{color:var(--cyan);border-color:rgba(62,230,255,.35)}
+.pill.bad{color:var(--bad);border-color:rgba(255,90,118,.4)}
+.pill.plain::before{display:none}
+.bal-chip{font:600 15px var(--f-m);padding:5px 12px;border-radius:999px;background:rgba(255,200,61,.12);border:1px solid rgba(255,200,61,.35);color:var(--gold);white-space:nowrap}
+
+/* Bausteine */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}
+.card-h h2{font-size:14px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hint{font-size:13px;color:var(--muted)}
+.note{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--muted);margin-bottom:12px}
+.note b{color:var(--text)}
+.btn{border:1px solid var(--line2);background:var(--panel2);padding:10px 16px;min-height:44px;border-radius:10px;cursor:pointer;font-weight:600;transition:border-color .2s,transform .1s}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.pri{background:var(--cyan);border-color:var(--cyan);color:#001a20;box-shadow:0 0 22px rgba(62,230,255,.3)}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--gold-ink);box-shadow:0 0 22px rgba(255,200,61,.25)}
+.btn.go{background:var(--good);border-color:var(--good);color:#002613}
+.btn.ghost{background:none}
+.btn.danger{color:var(--bad)}
+.btn.danger.solid{background:var(--bad);border-color:var(--bad);color:#2a0008}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn.wide{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:#060b17;border:1px solid var(--line2);border-radius:10px;padding:11px 12px;font-size:16px;min-height:44px}
+input::placeholder{color:#56648a}
+input[type=range]{width:100%;accent-color:var(--cyan);min-height:28px}
+.field{display:grid;gap:6px;margin-top:14px}
+.field>label{font-size:14px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.field output{color:var(--text);font-family:var(--f-m)}
+.msg{min-height:1.4em;font-size:14px;margin-top:10px}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
+.seg{display:flex;background:#060b17;border:1px solid var(--line2);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600;min-height:38px}
+.seg button.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.seg button:disabled{cursor:not-allowed}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c,var(--muted));display:inline-block;flex:none;box-shadow:0 0 8px var(--c,transparent)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--muted);text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:5px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid rgba(29,42,72,.6);font-variant-numeric:tabular-nums}
+td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.empty{color:var(--muted);font-size:14px;padding:16px;text-align:center;border:1px dashed var(--line2);border-radius:10px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);padding:11px 16px;border-radius:12px;font-size:15px;max-width:calc(100% - 28px);box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:50}
+
+/* ============ LOGIN ============ */
+.login{min-height:calc(100vh - 70px);display:grid;place-items:center;padding:28px 16px 40px}
+.login-in{width:min(460px,100%);display:grid;gap:22px}
+.hero{text-align:center;display:grid;justify-items:center;gap:10px}
+.coin3d{width:118px;height:118px;perspective:600px;margin-bottom:6px}
+.coin3d i{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font:700 60px var(--f-d);color:var(--gold-ink);font-style:normal;
+  background:radial-gradient(circle at 35% 28%,#fff3c2,var(--gold) 50%,#a87512);
+  box-shadow:inset 0 0 0 7px rgba(42,28,0,.22),inset 0 0 0 11px rgba(255,241,184,.35),0 0 60px rgba(255,200,61,.45);animation:spin 6s linear infinite}
+@keyframes spin{0%{transform:rotateY(0)}50%{transform:rotateY(180deg)}100%{transform:rotateY(360deg)}}
+.hero h1{font-size:clamp(34px,8vw,48px);letter-spacing:.01em}
+.hero h1 span{color:var(--gold)}
+.hero p{margin:0;color:var(--muted);max-width:36ch}
+.acc-known{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--panel2);border:1px solid var(--line2)}
+.acc-known b{font:600 18px var(--f-d)}
+details.tab{margin-top:14px;border:1px solid var(--line2);border-radius:10px;background:#070d1b}
+details.tab summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+details.tab summary::-webkit-details-marker{display:none}
+details.tab summary::after{content:"＋";color:var(--muted)}
+details.tab[open] summary::after{content:"－"}
+details.tab .in{padding:0 14px 14px}
+.foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.foot a{color:var(--cyan)}
+
+/* ============ ZUSCHAUER / WETTEN ============ */
+.bettor{width:min(760px,100%);margin:0 auto;padding:18px 14px 60px;display:grid;gap:16px}
+.b-hello{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.b-hello h1{font-size:clamp(26px,6vw,34px)}
+.b-hello .bal{text-align:right}
+.b-hello .bal b{display:block;font:700 clamp(30px,8vw,40px)/1 var(--f-d);color:var(--gold);font-variant-numeric:tabular-nums}
+.b-hello .bal span{font-size:13px;color:var(--muted)}
+.phase{font:600 13px var(--f-m);letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.rc{--c:var(--cyan);position:relative;text-align:left;cursor:pointer;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 10%,var(--panel2)),var(--panel2) 60%);
+  border:1px solid var(--line2);border-radius:12px;padding:14px 14px 12px;display:grid;gap:4px;min-height:44px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
+.rc::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--c);box-shadow:0 0 14px var(--c)}
+.rc[aria-pressed=true]{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset,0 0 26px color-mix(in srgb,var(--c) 35%,transparent)}
+.rc:disabled{cursor:default;opacity:.75}
+.rc .nm{font:600 19px var(--f-d)}
+.rc .hw{font-size:13px;color:var(--muted)}
+.rc .st{display:flex;justify-content:space-between;gap:8px;font:500 13px var(--f-m);color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.rc .st b{color:var(--text);font-weight:600}
+.rc .q{color:var(--gold)}
+.amt{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line2);background:#060b17;border-radius:999px;padding:6px 13px;min-height:38px;cursor:pointer;font:500 14px var(--f-m)}
+.chips button:hover{border-color:var(--gold);color:var(--gold)}
+.waitbox{text-align:center;display:grid;justify-items:center;gap:8px;padding:26px 18px}
+.radar{position:relative;width:150px;height:150px;margin:6px 0 10px}
+.radar span{position:absolute;inset:0;border-radius:50%;border:1px solid var(--c,var(--cyan));opacity:0;animation:ping 2.4s ease-out infinite}
+.radar span:nth-child(2){animation-delay:.8s}.radar span:nth-child(3){animation-delay:1.6s}
+.radar i{position:absolute;inset:38px;border-radius:50%;display:grid;place-items:center;font:700 30px var(--f-d);font-style:normal;color:var(--gold-ink);
+  background:radial-gradient(circle at 35% 28%,#fff3c2,var(--gold) 52%,#a87512);box-shadow:0 0 30px rgba(255,200,61,.5)}
+@keyframes ping{0%{transform:scale(.45);opacity:.9}100%{transform:scale(1.15);opacity:0}}
+.waitbox h2{font-size:clamp(24px,6vw,30px)}
+.betline{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;font-size:17px;padding:10px 16px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2)}
+.betline b{font-family:var(--f-d)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;margin-top:8px}
+.kpi{background:#070d1b;border:1px solid var(--line);border-radius:10px;padding:9px 10px;text-align:left}
+.kpi span{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kpi b{display:block;font:600 20px var(--f-d);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vizwrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line2);background:#03060d;min-height:200px}
+.vizwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.result{text-align:center;padding:24px 18px;display:grid;gap:6px;justify-items:center}
+.result .big{font:700 clamp(40px,12vw,64px)/1 var(--f-d);font-variant-numeric:tabular-nums}
+.result.win .big{color:var(--good);text-shadow:0 0 30px rgba(61,255,162,.5)}
+.result.lose .big{color:var(--muted)}
+.top5 li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid rgba(29,42,72,.6)}
+.top5{list-style:none;margin:0;padding:0;font-size:15px}
+.top5 .me{color:var(--gold)}
+
+/* ============ MASTER ============ */
+.mbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px max(2vw,14px) 0}
+.mbar h1{font-size:clamp(26px,3vw,40px)}
+.mbar .ey{font:600 13px var(--f-m);letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+.mstats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:12px max(2vw,14px)}
+.mst{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.mst span{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mst b{display:block;font:600 clamp(18px,2vw,26px)/1.2 var(--f-d);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mst small{display:block;font-size:12px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,380px);gap:14px;padding:0 max(2vw,14px) 40px;align-items:start}
+.mmain,.mside{display:grid;gap:14px}
+.vizbox{position:relative}
+.vizover{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center}
+.vizover div{background:rgba(4,7,14,.72);border:1px solid var(--c,var(--line2));border-radius:14px;padding:16px 26px;box-shadow:0 0 40px color-mix(in srgb,var(--c,#000) 40%,transparent);backdrop-filter:blur(3px)}
+.vizover small{display:block;font:600 13px var(--f-m);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.vizover b{display:block;font:700 clamp(30px,5vw,58px)/1.05 var(--f-d);color:var(--c,var(--text))}
+.vizover span{display:block;color:var(--muted);margin-top:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:14px}
+.kv span{color:var(--muted)}
+.kv b,.kv code{font:500 14px var(--f-m);overflow-wrap:anywhere}
+.formula{margin-top:10px;font:13px var(--f-m);background:#060b17;border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-x:auto;white-space:nowrap}
+.rain{height:236px;overflow:hidden;font:13px/1.6 var(--f-m);display:flex;flex-direction:column}
+.rain div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.rain .who{display:inline-block;width:10ch;color:var(--c);font-weight:600}
+.chain{display:flex;overflow-x:auto;padding-bottom:6px;align-items:stretch;scroll-snap-type:x proximity}
+.blk{--c:var(--muted);flex:none;width:196px;background:var(--panel2);border:1px solid var(--line2);border-top:3px solid var(--c);border-radius:10px;padding:9px 11px;font-size:13px;display:grid;gap:3px;scroll-snap-align:end}
+.blk .bh{display:flex;justify-content:space-between;gap:6px;font:600 15px var(--f-d)}
+.blk .bh span{color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk .m{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--f-m);font-size:12px}
+.blk .m b{color:var(--text);font-weight:500}
+.lnk{flex:none;width:24px;display:grid;place-items:center;color:var(--cyan);font-family:var(--f-m)}
+.forecast{margin-top:14px;font-size:14px;background:#060b17;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--muted)}
+.forecast b{font-family:var(--f-m);color:var(--gold);white-space:nowrap}
+.sr{display:grid;grid-template-columns:12px minmax(0,1.1fr) minmax(0,1fr) 36px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.sr input[type=text]{min-height:36px;padding:6px 8px;font-size:14px}
+.sr .pw{grid-column:2/4;display:grid;grid-template-columns:auto minmax(0,1fr) 5ch;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.sr .pw output{font-family:var(--f-m);color:var(--text);text-align:right}
+.x{border:1px solid var(--line2);background:none;border-radius:8px;cursor:pointer;color:var(--muted);height:36px;width:36px}
+.x:disabled{opacity:.35;cursor:not-allowed}
+.pcl{display:grid;gap:8px}
+.pcl div{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;padding:8px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.pcl small{display:block;color:var(--muted);font-size:12px}
+.copyrow{display:flex;gap:8px;margin-top:10px}
+.copyrow code{flex:1;font:13px var(--f-m);background:#060b17;border:1px solid var(--line);border-radius:8px;padding:9px 10px;overflow-x:auto;white-space:nowrap}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13.5px;max-height:240px;overflow:auto}
+.log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;color:var(--muted)}
+.log time{font:12px var(--f-m)}
+.log .k-block{color:var(--text)}.log .k-win{color:var(--gold);font-weight:600}.log .k-orphan,.log .k-bad{color:var(--bad)}.log .k-diff{color:var(--cyan)}
+/* Bühnenmodus: Pult weg, Technik bleibt – Rennbahn links, Block + Hash-Strom rechts, Kette unten */
+body.stage .mside{display:none}
+body.stage .mgrid{grid-template-columns:minmax(0,1fr)}
+body.stage .mmain{grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:start}
+body.stage .vizbox{grid-column:1;grid-row:1}
+body.stage .mmain>.two{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr)}
+body.stage .chaincard{grid-column:1/-1}
+@media (max-width:900px){body.stage .mmain{grid-template-columns:minmax(0,1fr)}body.stage .mmain>.two{grid-column:auto;grid-row:auto}}
+/* Verstecktes Technik-Panel */
+.secret{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end;background:rgba(2,4,9,.55);backdrop-filter:blur(3px)}
+.secret-in{width:min(440px,100%);height:100%;overflow:auto;background:#0a1020;border-left:1px solid var(--line2);padding:18px 18px 40px;box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+.secret .sec{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.seg3 button{font-size:14px;padding:8px 4px}
+.top .coin{touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:default}
+/* Zuschauer: eigenes Gerät rechnet mit */
+.dev-row{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+@media (max-width:480px){.dev-row .btn{width:100%}}
+.dev-row b{display:block;font-size:24px;color:var(--cyan)}
+.dev-ic{width:46px;height:46px;flex:none;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center}
+.dev-ic span{width:26px;height:26px;border-radius:50%;border:3px solid transparent;border-top-color:var(--cyan);border-right-color:var(--cyan)}
+.devcard.on .dev-ic{border-color:rgba(62,230,255,.4);box-shadow:0 0 18px rgba(62,230,255,.25)}
+.devcard.on .dev-ic span{animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ============ RACER-PC ============ */
+.worker{width:min(980px,100%);margin:0 auto;padding:20px 14px 60px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:start}
+.worker .lead{color:var(--muted);margin:0 0 6px}
+.wstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bighash{margin-top:14px;font:13px var(--f-m);background:#060b17;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+
+@media (max-width:1100px){.mgrid{grid-template-columns:minmax(0,1fr)}.mstats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:720px){
+  .two,.worker{grid-template-columns:minmax(0,1fr)}
+  .mstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mbar{grid-template-columns:minmax(0,1fr)}
+  .amt{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi b{font-size:17px}
+  .top .brand div>span{display:none}
+}
+@media (max-width:480px){.top .right .pill:not(.bad){display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="coin" aria-hidden="true">B</span><div><b>Beckmann-Coin</b><span>Hash-Rennen · Proof of Work live</span></div></div>
+  <div class="right" id="hdr"></div>
+</header>
+
+<main>
+<!-- ================= LOGIN ================= -->
+<section id="scr-login" class="login">
+  <div class="login-in">
+    <div class="hero">
+      <div class="coin3d" aria-hidden="true"><i>B</i></div>
+      <h1>Beckmann-<span>Coin</span></h1>
+      <p>Rechner gegen Rechner. Wer findet zuerst den richtigen Hash? Setz deine Coins auf den Schnellsten.</p>
+    </div>
+    <form class="card" id="f-login" autocomplete="off">
+      <div id="acc-new">
+        <div class="field" style="margin-top:0">
+          <label for="in-name">Dein Name</label>
+          <input id="in-name" type="text" maxlength="24" placeholder="z. B. Lena" autocomplete="nickname">
+        </div>
+        <div class="hint" style="margin-top:6px">Damit erstellst du dein Konto mit <b class="hz">100 BKC</b> Startguthaben.</div>
+      </div>
+      <div id="acc-known" hidden>
+        <div class="acc-known"><span class="coin" aria-hidden="true">B</span><div style="flex:1"><span class="hint">Angemeldet als</span><br><b id="acc-name"></b></div><span class="bal-chip" id="acc-bal"></span></div>
+        <button type="button" class="btn ghost sm" id="b-forget" style="margin-top:8px">Anderes Konto verwenden</button>
+        <div id="forget-confirm" class="note" hidden style="margin-top:8px">Dieses Gerät vergisst dein Konto. Deine Coins kannst du danach nicht mehr nutzen.
+          <div class="row" style="margin-top:8px"><button type="button" class="btn sm danger solid" id="b-forget-yes">Ja, vergessen</button><button type="button" class="btn sm ghost" id="b-forget-no">Abbrechen</button></div></div>
+      </div>
+      <details class="tab" id="key-tab">
+        <summary>Master-Key <span class="hint" style="font-weight:400;margin-left:auto;margin-right:10px">optional</span></summary>
+        <div class="in">
+          <input id="in-key" type="password" placeholder="Nur für die Spielleitung" autocomplete="off" aria-label="Master-Key">
+          <div class="hint" style="margin-top:6px">Mit Master-Key öffnet sich das Dashboard zum Steuern der Rennen.</div>
+        </div>
+      </details>
+      <button class="btn pri wide" id="b-go" style="margin-top:16px">Weiter →</button>
+      <div class="msg err" id="login-msg" role="status" aria-live="polite"></div>
+    </form>
+    <div class="foot"><span id="mode-note"></span><a href="#worker" id="lnk-worker">Diesen PC als Racer anmelden</a></div>
+  </div>
+</section>
+
+<!-- ================= ZUSCHAUER ================= -->
+<section id="scr-bettor" class="bettor" hidden>
+  <div class="b-hello">
+    <div><div class="phase" id="bv-phase">–</div><h1 id="bv-hello">Hallo</h1></div>
+    <div class="bal"><b id="bv-bal">–</b><span>BKC Guthaben</span></div>
+  </div>
+
+  <div class="card devcard" id="bv-dev" hidden>
+    <div class="dev-row">
+      <div class="dev-ic" aria-hidden="true"><span></span></div>
+      <div style="flex:1"><div class="phase" id="bv-dev-ph">Dein Gerät ist ein Racer</div><b class="mono" id="bv-dev-rate">–</b><div class="hint" id="bv-dev-s"></div></div>
+      <button class="btn sm" id="bv-dev-tg">Pausieren</button>
+    </div>
+  </div>
+
+  <div class="card" id="bv-closed" hidden>
+    <div class="waitbox" style="padding:10px 0 4px">
+      <div class="radar"><span></span><span></span><span></span><i>B</i></div>
+      <h2 id="bv-closed-t">Gleich geht's los</h2>
+      <p class="muted" style="margin:0" id="bv-closed-s">Die Spielleitung öffnet gleich die Wetten. Diese Rechner sind am Start:</p>
+    </div>
+    <div class="pick" id="bv-preview" style="margin-top:14px"></div>
+  </div>
+
+  <div id="bv-pick" hidden>
+    <div class="card">
+      <div class="card-h"><h2>1 · Wähle deinen Racer</h2><span class="hint" id="bv-pot1"></span></div>
+      <div class="pick" id="bv-racers"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-h"><h2>2 · Dein Einsatz</h2><span class="hint" id="bv-max"></span></div>
+      <div class="amt">
+        <input id="bv-amount" type="number" min="1" step="1" value="10" inputmode="numeric" aria-label="Einsatz in BKC">
+        <div class="chips" id="bv-chips"><button type="button" data-a="5">5</button><button type="button" data-a="10">10</button><button type="button" data-a="25">25</button><button type="button" data-a="50">50</button><button type="button" data-a="all">Alles</button></div>
+      </div>
+      <input type="range" id="bv-range" min="1" max="100" value="10" style="margin-top:12px" aria-label="Einsatz-Regler">
+      <div id="bv-calc" class="hint" style="margin-top:6px"></div>
+      <button class="btn gold wide" id="bv-bet" style="margin-top:14px">Wette setzen</button>
+      <div class="msg" id="bv-msg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="card" id="bv-wait" hidden>
+    <div class="waitbox">
+      <div class="radar" id="bv-radar"><span></span><span></span><span></span><i>B</i></div>
+      <div class="phase">Wette steht</div>
+      <h2>Warte auf den Rennstart …</h2>
+      <div class="betline" id="bv-betline"></div>
+      <div class="kpis">
+        <div class="kpi"><span>Pot</span><b id="bv-k-pot">–</b></div>
+        <div class="kpi"><span>Quote</span><b id="bv-k-q">–</b></div>
+        <div class="kpi"><span>Wetten</span><b id="bv-k-n">–</b></div>
+      </div>
+      <div class="hint" id="bv-k-hint" style="margin-top:4px"></div>
+      <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm ghost" id="bv-change">Wette ändern</button><button class="btn sm ghost danger" id="bv-unbet">Wette zurückziehen</button></div>
+      <div class="msg" id="bv-msg2" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div id="bv-result" class="card result" hidden></div>
+
+  <div id="bv-live" hidden>
+    <div class="card">
+      <div class="card-h"><h2 id="bv-live-t">Live-Rennen</h2><span class="hint mono" id="bv-live-time"></span></div>
+      <div class="vizwrap" id="bv-vizwrap"><canvas id="bv-canvas" aria-label="Live-Animation des Rennens"></canvas></div>
+      <div class="hint" id="bv-live-s" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div class="card" id="bv-rank">
+    <div class="card-h"><h2>Rangliste</h2><span class="hint" id="bv-players"></span></div>
+    <ol class="top5" id="bv-top"></ol>
+  </div>
+</section>
+
+<!-- ================= MASTER ================= -->
+<section id="scr-master" hidden>
+  <div class="mbar">
+    <div><div class="ey" id="m-ey">Rennen 1</div><h1 id="m-title">Bereit</h1></div>
+    <div class="row"><button class="btn sm gold" id="m-act" hidden></button><button class="btn sm" id="m-stage">Bühnenmodus</button><button class="btn sm" id="m-full">Vollbild</button></div>
+  </div>
+  <div class="mstats">
+    <div class="mst"><span>Pot</span><b id="ms-pot">0 BKC</b><small id="ms-jack"></small></div>
+    <div class="mst"><span>Hashrate gesamt</span><b id="ms-rate">–</b><small id="ms-ratesub"></small></div>
+    <div class="mst"><span>Schwierigkeit</span><b id="ms-bits">–</b><small id="ms-bitsub"></small></div>
+    <div class="mst"><span>Rennzeit</span><b id="ms-time">–</b><small id="ms-timesub"></small></div>
+    <div class="mst"><span>Spieler · Wetten</span><b id="ms-pl">0 · 0</b><small id="ms-plsub"></small></div>
+  </div>
+  <div class="mgrid">
+    <div class="mmain">
+      <div class="vizbox">
+        <div class="vizwrap" id="m-vizwrap"><canvas id="m-canvas" aria-label="Rennbahn mit allen Racern"></canvas></div>
+        <div class="vizover" id="m-over" hidden><div><small id="mo-s"></small><b id="mo-b"></b><span id="mo-t"></span></div></div>
+      </div>
+      <div class="two">
+        <div class="card"><div class="card-h"><h2>Aktueller Block</h2><span class="hint" id="m-blkh"></span></div><div id="m-block"></div></div>
+        <div class="card"><div class="card-h"><h2>Hash-Strom</h2><span class="hint">echte SHA-256-Versuche</span></div><div class="rain" id="m-rain"></div></div>
+      </div>
+      <div class="card chaincard"><div class="card-h"><h2>Blockchain dieses Rennens</h2><span class="hint">Jeder Block trägt den Hash seines Vorgängers</span></div><div class="chain" id="m-chain"></div></div>
+    </div>
+
+    <aside class="mside">
+      <div class="card">
+        <div class="card-h"><h2>Steuerung</h2><span class="pill" id="m-ctrlpill"></span></div>
+        <div class="note" id="m-obs" hidden><b>Ein anderes Gerät steuert gerade.</b> Du siehst alles live. Übernimm, wenn dieses Gerät die Show leiten soll.
+          <button class="btn sm pri" id="m-take" style="margin-top:8px">Steuerung übernehmen</button></div>
+        <div class="row">
+          <button class="btn gold" id="m-open">Wetten öffnen</button>
+          <button class="btn go" id="m-start">Wetten schließen &amp; starten</button>
+          <button class="btn" id="m-abort">Abbrechen</button>
+          <button class="btn gold" id="m-next">Nächstes Rennen</button>
+        </div>
+        <div class="field"><label>Schwierigkeit</label>
+          <div class="seg"><button id="m-auto">Automatisch</button><button id="m-man">Manuell</button></div></div>
+        <div class="field" id="f-target"><label for="i-target">Ziel-Blockzeit <output id="o-target">8 s</output></label><input type="range" id="i-target" min="3" max="40" value="8"></div>
+        <div class="field"><label for="i-bits">Null-Bits am Hash-Anfang <output id="o-bits">20</output></label><input type="range" id="i-bits" min="8" max="32" value="20"><div class="hint" id="bits-x"></div></div>
+        <div class="field"><label for="i-k">Blöcke zum Sieg <output id="o-k">3</output></label><input type="range" id="i-k" min="1" max="8" value="3"></div>
+        <div class="forecast" id="m-fc"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Quoten &amp; Wetten</h2><span class="hint" id="m-betn"></span></div>
+        <div id="m-odds"></div>
+        <div id="m-bets" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card"><div class="card-h"><h2>Ereignisse</h2></div><ol class="log" id="m-log"></ol></div>
+
+      <div class="card">
+        <div class="card-h"><h2>Show</h2></div>
+        <div class="row"><button class="btn sm ghost danger" id="m-reset">Show zurücksetzen …</button><button class="btn sm ghost" id="m-logout">Abmelden</button></div>
+        <div class="row" id="m-resetc" hidden style="margin-top:8px">
+          <button class="btn sm danger solid" id="m-reset-bal">Alle Guthaben auf 100 BKC</button>
+          <button class="btn sm danger" id="m-reset-all">Alle Konten löschen</button>
+          <button class="btn sm ghost" id="m-reset-no">Abbrechen</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <!-- Verstecktes Technik-Panel: 3x schnell auf die Münze oben links tippen (oder Taste T dreimal) -->
+  <div class="secret" id="m-secret" hidden>
+    <div class="secret-in" role="dialog" aria-modal="true" aria-labelledby="m-secret-h">
+      <div class="card-h"><h2 id="m-secret-h">Technik</h2><button class="x" id="m-secret-x" aria-label="Schließen">×</button></div>
+      <div class="field" style="margin-top:0"><label>Wer rechnet?</label>
+        <div class="seg seg3"><button id="m-solo">Nur dieses Gerät</button><button id="m-pcs">Racer-PCs</button><button id="m-crowd">Publikum</button></div>
+        <div class="hint" id="m-modehint"></div>
+      </div>
+      <div class="sec" id="m-solocard">
+        <div class="card-h"><h2>Racer auf diesem Gerät</h2><span class="hint" id="m-cpu"></span></div>
+        <div class="hint" style="margin-bottom:6px">Für das Publikum sehen sie aus wie eigene Rechner. Gerechnet wird alles auf diesem Gerät, die Leistung teilst du hier zu.</div>
+        <div id="m-sololist"></div>
+        <button class="btn sm" id="m-addsolo" style="margin-top:10px">+ Racer</button>
+      </div>
+
+      <div class="sec" id="m-pccard">
+        <div class="card-h"><h2>Racer-PCs</h2><span class="hint" id="m-pcn"></span></div>
+        <div class="pcl" id="m-pclist"></div>
+        <div class="hint" style="margin-top:10px">Auf jedem PC diese Adresse öffnen, Master-Key eingeben, anmelden:</div>
+        <div class="copyrow"><code id="m-wlink"></code><button class="btn sm" id="m-copy">Kopieren</button></div>
+      </div>
+
+      <div class="sec" id="m-crowdcard">
+        <div class="card-h"><h2>Geräte im Publikum</h2><span class="hint" id="m-crowdn"></span></div>
+        <div class="pcl" id="m-crowdlist"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RACER-PC ================= -->
+<section id="scr-worker" class="worker" hidden>
+  <div class="card">
+    <div class="card-h"><h2>Diesen PC als Racer anmelden</h2></div>
+    <p class="lead">Der PC rechnet echte SHA-256-Hashes mit seinen CPU-Kernen und schickt gefundene Blöcke an den Master. Er läuft nur, wenn der Master im Modus „Echte PCs“ ist.</p>
+    <div class="field"><label for="w-key">Master-Key</label><input id="w-key" type="password" autocomplete="off"></div>
+    <div class="field"><label for="w-name">Name des Racers</label><input id="w-name" type="text" maxlength="20" placeholder="z. B. Esprimo 1"></div>
+    <div class="field"><label for="w-hw">Hardware (sehen die Zuschauer)</label><input id="w-hw" type="text" maxlength="40"></div>
+    <div class="field"><label for="w-thr">Threads (parallele CPU-Kerne) <output id="w-thro">1</output></label><input type="range" id="w-thr" min="1" max="8" value="1"><div class="hint" id="w-thrh"></div></div>
+    <div class="row" style="margin-top:16px"><button class="btn go" id="w-join">Anmelden &amp; minen</button><button class="btn" id="w-leave" hidden>Abmelden</button><button class="btn ghost" id="w-back">Zurück</button></div>
+    <div class="msg err" id="w-msg"></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Status</h2><span class="pill" id="w-pill">nicht angemeldet</span></div>
+    <div class="wstats" id="w-stats"></div>
+    <div class="bighash" id="w-hash"></div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script type="module">
+import {SHA,shaFactory,handle,rid,zerosHex,START_BAL,keyHash} from './core.js';
+window.keyHash=keyHash; // Hilfe für die Konsole: keyHash('neuerKey')
+{
+/* =====================================================================
+   0) EINSTELLUNGEN
+   ===================================================================== */
+const CONFIG={
+  API:'/api/',            // Adresse der Server-Funktion (Netlify / lokaler Server)
+  // 'auto'   = Server benutzen, wenn einer antwortet, sonst alles im Browser (Vorschau/Artefakt)
+  // 'server' = immer den Server benutzen (veröffentlichte Website). Fällt er aus, zeigt die
+  //            Seite "Verbindung weg" statt heimlich in den lokalen Modus zu wechseln.
+  MODE:'server',
+  // Lokaler Modus ohne Server: Hier steht NICHT der Master-Key, sondern nur sein SHA-256-Hash.
+  // Neuen Key setzen: in der Browser-Konsole  keyHash('neuerKey')  ausrechnen und hier eintragen.
+  LOCAL_KEY_HASH:'',   // auf der Website prüft nur der Server den Key
+};
+const PALETTE=['#3ee6ff','#ff4fd8','#ffc83d','#3dffa2','#9d7bff','#ff8a4c','#4c8dff','#c6ff4c'];
+
+/* =====================================================================
+   1) Hilfsfunktionen
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const nf=new Intl.NumberFormat('de-DE'),nf1=new Intl.NumberFormat('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}),nf2=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt=n=>nf.format(Math.round(n||0));
+const fmtRate=h=>!h||h<1?'–':h>=1e6?nf1.format(h/1e6)+' MH/s':h>=1e3?fmt(h/1e3)+' kH/s':fmt(h)+' H/s';
+function fmtDur(ms){if(!isFinite(ms)||ms<0)return '–';const s=ms/1000;if(s<60)return nf1.format(s)+' s';const m=Math.floor(s/60),r=Math.floor(s-m*60);if(m<60)return m+':'+String(r).padStart(2,'0')+' min';return nf1.format(m/60)+' h'}
+const fmtBig=n=>n>=1e12?nf1.format(n/1e12)+' Bio.':n>=1e9?nf1.format(n/1e9)+' Mrd.':n>=1e6?nf1.format(n/1e6)+' Mio.':fmt(n);
+const fmtQ=q=>q?'×'+nf2.format(q):'–';
+const fmtPct=p=>p==null?'–':(p>=0.995?'99+':p<0.005&&p>0?'<1':fmt(p*100))+' %';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+function lsGet(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}}
+function lsSet(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+function ssGet(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
+function ssSet(k,v){try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
+const jget=(k)=>{try{return JSON.parse(lsGet(k,'null'))}catch(e){return null}};
+const jset=(k,v)=>lsSet(k,v==null?null:JSON.stringify(v));
+function hashHTML(h,len){if(!h)return '<span class="muted">–</span>';const s=len?h.slice(0,len):h;let i=0;while(i<s.length&&s[i]==='0')i++;return '<span class="hz">'+s.slice(0,i)+'</span>'+esc(s.slice(i))+(len&&len<h.length?'…':'')}
+function targetHex(bits){const full=Math.floor(bits/4),rem=bits%4;let s='0'.repeat(full);if(rem)s+=(15>>rem).toString(16);return (s+'f'.repeat(64)).slice(0,64)}
+let toastT=null;
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4200)}
+
+/* =====================================================================
+   2) VERBINDUNG ZUM SERVER
+   Gibt es einen Server (/api/ping antwortet), läuft alles über ihn:
+   viele Handys, ein Master, mehrere PCs. Sonst "lokaler Modus":
+   dieselbe Logik (core.js) läuft im Browser, gespeichert in localStorage.
+   Dann funktioniert alles in mehreren Tabs desselben Browsers.
+   ===================================================================== */
+const LOCAL=(()=>{
+  const P='bkc:db:',mem=new Map();let ls=null;
+  try{localStorage.setItem('bkc:t','1');ls=localStorage}catch(e){}
+  const get=k=>{if(ls){const v=ls.getItem(P+k);return v==null?null:JSON.parse(v)}return mem.has(k)?clone(mem.get(k)):null};
+  const set=(k,v)=>{if(ls)ls.setItem(P+k,JSON.stringify(v));else mem.set(k,clone(v))};
+  return {
+    get:async k=>get(k), set:async(k,v)=>set(k,v),
+    del:async k=>{if(ls)ls.removeItem(P+k);else mem.delete(k)},
+    list:async p=>{const out=[];if(ls){for(let i=0;i<ls.length;i++){const k=ls.key(i);if(k&&k.startsWith(P+p))out.push(k.slice(P.length))}}else mem.forEach((v,k)=>{if(k.startsWith(p))out.push(k)});return out},
+    update:async(k,fn)=>{const r=fn(get(k));if(r.value!==undefined)set(k,r.value);return r.result}
+  };
+})();
+const API={
+  mode:'init',online:true,
+  async detect(){
+    if(CONFIG.MODE==='server'){
+      this.mode='server';
+      try{const r=await fetch(CONFIG.API+'ping',{cache:'no-store'});const j=await r.json();this.online=!!(r.ok&&j&&j.app==='beckmann-coin')}catch(e){this.online=false}
+      return;
+    }
+    if(/^https?:$/.test(location.protocol)){
+      try{
+        const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),3000);
+        const r=await fetch(CONFIG.API+'ping',{signal:ctl.signal,cache:'no-store'});clearTimeout(tm);
+        if(r.ok){const j=await r.json();if(j&&j.app==='beckmann-coin'){this.mode='server';return}}
+      }catch(e){}
+    }
+    this.mode='local';
+  },
+  async call(route,body){
+    if(this.mode==='local'){
+      try{const out=await handle(route,clone(body||{}),LOCAL,{masterKeyHash:CONFIG.LOCAL_KEY_HASH});this.online=true;return clone(out)}
+      catch(e){throw {status:e.status||500,message:e.message||'Fehler'}}
+    }
+    let r;
+    try{
+      r=route==='state'?await fetch(CONFIG.API+'state'):
+        await fetch(CONFIG.API+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});
+    }catch(e){this.online=false;throw {status:0,message:'Keine Verbindung zum Server.'}}
+    this.online=true;let j=null;try{j=await r.json()}catch(e){}
+    if(!r.ok)throw {status:r.status,message:(j&&j.error)||'Serverfehler '+r.status};
+    return j;
+  }
+};
+
+/* =====================================================================
+   3) MINING-THREAD (Web Worker = eigener CPU-Kern)
+   Bekommt: Präfix + Ziel-Bits (+ optional ein Tempolimit in H/s).
+   Zählt die Nonce hoch, meldet alle 0,5 s seine Hashrate, sofort jeden Fund.
+   ===================================================================== */
+const WORKER_SRC='var SHA=('+shaFactory.toString()+')();\n'+
+'var token=0;function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}\n'+
+'onmessage=function(e){var m=e.data;if(m.type==="job"){token++;run(m,token);}else if(m.type==="stop"){token++;}};\n'+
+'async function run(job,tk){\n'+
+' var mid=SHA.midstate(job.prefix),nonce=job.start||0,stride=job.stride||1,rate=job.rate||0;\n'+
+' var best=-1,bestHex="",jobHashes=0,since=0,t0=performance.now(),last=t0;\n'+
+' var batch=rate>0?Math.max(20,Math.round(rate/40)):4000;\n'+
+' while(tk===token){\n'+
+'  var bs=performance.now();\n'+
+'  for(var i=0;i<batch;i++){\n'+
+'   var H=SHA.hashNonce(mid,nonce);var z=SHA.lz(H);\n'+
+'   if(z>best){best=z;bestHex=SHA.hex(H);}\n'+
+'   if(z>=job.bits){postMessage({type:"found",jobId:job.jobId,nonce:nonce,hash:SHA.hex(H),jobHashes:jobHashes+i+1});token++;return;}\n'+
+'   nonce+=stride;\n'+
+'  }\n'+
+'  jobHashes+=batch;since+=batch;var now=performance.now();\n'+
+'  if(rate===0){var el=now-bs;batch=Math.min(400000,Math.max(500,Math.round(batch*40/Math.max(1,el))));}\n'+
+'  if(now-last>=500){postMessage({type:"stat",jobId:job.jobId,rate:since*1000/(now-last),best:best,bestHex:bestHex,jobHashes:jobHashes,sample:SHA.hex(SHA.hashNonce(mid,nonce))});since=0;last=now;}\n'+
+'  if(rate>0){var wait=jobHashes*1000/rate-(performance.now()-t0);await sleep(wait>1?wait:0);}else{await sleep(0);}\n'+
+' }\n'+
+'}\n';
+const WORKER_URL=URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'}));
+const CORES=Math.max(1,Math.min(32,navigator.hardwareConcurrency||2));
+
+/* =====================================================================
+   4) RENNBAHN-ANIMATION (Canvas)
+   Jeder Racer ist ein leuchtendes Datenpaket auf seiner Bahn.
+   Position = gefundene Blöcke + "Arbeit am aktuellen Block"
+             (Versuche ÷ erwartete Versuche 2^Bits).
+   Findet jemand einen Block, sind alle anderen Versuche wertlos:
+   Ihre Pakete fallen auf den letzten Checkpoint zurück.
+   ===================================================================== */
+const FD='"Chakra Petch",sans-serif',FM='"IBM Plex Mono",monospace',HEX='0123456789abcdef';
+class RaceViz{
+  constructor(canvas,opt){
+    this.c=canvas;this.x=canvas.getContext('2d');this.o=opt||{};this.d=null;
+    this.disp={};this.prev={};this.race=null;this.fx=[];this.parts=[];this.last=performance.now();this.W=0;this.H=0;
+    this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ro=new ResizeObserver(()=>this.resize());ro.observe(canvas.parentElement);this.resize();
+    this.frame=this.frame.bind(this);requestAnimationFrame(this.frame);
+  }
+  resize(){const p=this.c.parentElement,w=p.clientWidth,h=p.clientHeight,r=Math.min(2,devicePixelRatio||1);this.W=w;this.H=h;this.c.width=Math.max(1,Math.round(w*r));this.c.height=Math.max(1,Math.round(h*r));this.x.setTransform(r,0,0,r,0,0)}
+  set(d){
+    if(d.raceId!==this.race){this.race=d.raceId;this.disp={};this.prev={};this.fx=[];this.parts=[]}
+    (d.racers||[]).forEach(r=>{
+      const sc=(d.scores||{})[r.id]||0,pv=this.prev[r.id];
+      if(pv!=null&&sc>pv)this.fx.push({type:'block',id:r.id,t:performance.now(),n:sc,color:r.color});
+      this.prev[r.id]=sc;
+    });
+    this.d=d;
+  }
+  frame(now){
+    requestAnimationFrame(this.frame);
+    const dt=Math.min(0.1,(now-this.last)/1000);this.last=now;
+    if(document.hidden||!this.W||!this.c.offsetParent)return;
+    this.draw(now,dt);
+  }
+  draw(now,dt){
+    const c=this.x,W=this.W,H=this.H,d=this.d,cp=!!this.o.compact,t=now/1000;
+    const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#071225');g.addColorStop(1,'#02050b');c.fillStyle=g;c.fillRect(0,0,W,H);
+    c.lineWidth=1;c.strokeStyle='rgba(62,230,255,.055)';const off=(t*18)%32;c.beginPath();
+    for(let x=-off;x<W;x+=32){c.moveTo(x,0);c.lineTo(x,H)}for(let y=0;y<H;y+=32){c.moveTo(0,y);c.lineTo(W,y)}c.stroke();
+    if(!d||!d.racers||!d.racers.length){c.fillStyle='#8a98bb';c.font='500 15px '+FM;c.textAlign='center';c.fillText(d&&d.empty||'Warte auf Racer …',W/2,H/2);c.textAlign='left';return}
+    const rs=d.racers,n=rs.length,k=Math.max(1,d.k||1),pad=cp?10:16;
+    const lw=cp?0:Math.max(150,Math.min(260,W*0.23));
+    const x0=pad+lw+(cp?10:22),x1=W-pad-(cp?22:46),top=cp?6:42,lh=(H-top-pad)/n,run=d.status==='running',fin=d.status==='finished';
+    // Viele Racer (Publikums-Modus): enge Bahnen, Beschriftung in einer Zeile
+    const dn=!cp&&lh<64,cd=cp&&lh<44,rad=cp?(cd?5:7):(dn?Math.max(4,Math.min(9,lh*0.22)):10),cube=cp?(cd?4:5):(dn?Math.max(3,Math.min(7,lh*0.14)):7),gap=dn||cd?1.5:3,rnd=Math.min(10,lh/4);
+    const E=Math.pow(2,d.bits||20),age=(performance.now()-(d.liveT||0))/1000;
+    let maxR=1;rs.forEach(r=>{maxR=Math.max(maxR,((d.live||{})[r.id]||{}).r||0)});
+    // Kopfzeile mit Checkpoints
+    for(let i=1;i<=k;i++){
+      const x=x0+i/k*(x1-x0);
+      c.strokeStyle=i===k?'rgba(255,200,61,.35)':'rgba(255,255,255,.07)';c.setLineDash(i===k?[]:[4,6]);c.beginPath();c.moveTo(x,top-(cp?0:8));c.lineTo(x,H-pad);c.stroke();c.setLineDash([]);
+      if(!cp){c.fillStyle=i===k?'#ffc83d':'#8a98bb';c.font='600 11px '+FM;c.textAlign='center';c.fillText(i===k?'ZIEL':'BLOCK '+i,x,24);c.textAlign='left'}
+    }
+    // Zielband
+    const fg=c.createLinearGradient(x1,0,x1+14,0);fg.addColorStop(0,'rgba(255,200,61,.25)');fg.addColorStop(1,'rgba(255,200,61,0)');c.fillStyle=fg;c.fillRect(x1,top-(cp?0:8),14,H-top-pad+(cp?0:8));
+    rs.forEach((r,i)=>{
+      const L=(d.live||{})[r.id]||{},sc=(d.scores||{})[r.id]||0,col=r.color||'#3ee6ff';
+      const y=top+i*lh,cy=cp?y+lh*(cd?0.7:0.66):y+lh/2,win=fin&&d.winner===r.id,mine=d.highlight===r.id,nm=r.name+(d.self===r.id?' (du)':'');
+      // Bahn-Hintergrund
+      c.fillStyle=win?hexA(col,.13):mine?'rgba(255,200,61,.06)':'rgba(255,255,255,.022)';rr(c,pad,y+gap,W-pad*2,lh-gap*2,rnd);c.fill();
+      if(mine){c.strokeStyle='rgba(255,200,61,.55)';c.setLineDash([5,5]);rr(c,pad,y+gap,W-pad*2,lh-gap*2,rnd);c.stroke();c.setLineDash([])}
+      // Ziel-Position berechnen
+      let p=0;if(run){p=Math.min(1,(L.p||0)+(L.r||0)*Math.max(0,age)/E)}
+      let tgt=Math.min(1,(sc+(run?p*0.92:0))/k);if(win)tgt=1;
+      let cur=this.disp[r.id];if(cur==null)cur=tgt;
+      cur+=(tgt-cur)*Math.min(1,dt*(tgt<cur?6:3));this.disp[r.id]=cur;
+      const px=x0+cur*(x1-x0);
+      // Glasfaser + Spur
+      c.strokeStyle='rgba(255,255,255,.08)';c.lineWidth=2;c.beginPath();c.moveTo(x0,cy);c.lineTo(x1,cy);c.stroke();
+      if(px>x0+1){const tg=c.createLinearGradient(x0,0,px,0);tg.addColorStop(0,hexA(col,0));tg.addColorStop(1,hexA(col,.9));c.strokeStyle=tg;c.lineWidth=3;c.shadowColor=col;c.shadowBlur=12;c.beginPath();c.moveTo(x0,cy);c.lineTo(px,cy);c.stroke();c.shadowBlur=0}
+      // Block-Würfel an den Checkpoints
+      for(let j=0;j<k;j++){const bx=x0+(j+1)/k*(x1-x0),s=cube;c.save();c.translate(bx,cy);c.rotate(Math.PI/4);
+        if(j<sc){c.fillStyle=col;c.shadowColor=col;c.shadowBlur=14;c.fillRect(-s,-s,s*2,s*2);c.shadowBlur=0}else{c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1.5;c.strokeRect(-s,-s,s*2,s*2)}c.restore()}
+      // Hash-Funken (Partikel) – je mehr Hashrate, desto mehr
+      const share=(L.r||0)/maxR,act=run||d.status==='betting';
+      if(act&&!this.reduce&&this.parts.length<260&&Math.random()<share*(run?0.9:0.35))this.parts.push({x:px,y:cy+(Math.random()-.5)*10,vx:-(30+Math.random()*80),vy:(Math.random()-.5)*14,life:1,ch:HEX[(Math.random()*16)|0],col});
+      // Paket
+      const pulse=act?0.5+0.5*Math.sin(t*(4+share*10)+i):0.3;
+      c.shadowColor=col;c.shadowBlur=18+pulse*12;c.fillStyle=col;c.beginPath();c.arc(px,cy,rad,0,Math.PI*2);c.fill();c.shadowBlur=0;
+      c.fillStyle='#fff';c.beginPath();c.arc(px,cy,rad*0.35+pulse*1.5,0,Math.PI*2);c.fill();
+      // Beschriftung
+      if(cp){
+        const ty=y+lh*(cd?0.36:0.33);
+        c.font='600 '+(cd?11:13)+'px '+FD;c.fillStyle='#e9f1ff';c.fillText(clip(c,nm,(x1-x0)*0.55),x0,ty);
+        c.font='500 '+(cd?10:11)+'px '+FM;c.fillStyle=hexA(col,.95);c.textAlign='right';c.fillText((win?'SIEGER':fmtRate(L.r))+(mine?' · DEIN TIPP':''),x1+14,ty);c.textAlign='left';
+      }else if(dn){
+        const fs=Math.max(11,Math.min(15,lh*0.42)),ty=y+lh/2+fs*0.35;
+        c.fillStyle=col;c.fillRect(pad,y+lh*0.2,3,lh*0.6);
+        c.font='500 '+Math.max(10,fs-2)+'px '+FM;const rt=fmtRate(L.r),rw=c.measureText(rt).width;c.fillStyle=col;c.textAlign='right';c.fillText(rt,pad+lw,ty);c.textAlign='left';
+        c.font='600 '+fs+'px '+FD;c.fillStyle='#e9f1ff';c.fillText(clip(c,nm,lw-rw-22),pad+10,ty);
+        if(win){c.font='700 '+fs+'px '+FD;c.fillStyle=col;c.textAlign='right';c.fillText('SIEGER',x1-14,ty);c.textAlign='left'}
+      }else{
+        const lx=pad+12;let ly=y+lh/2-(lh>78?22:16);
+        c.fillStyle=col;c.fillRect(pad,y+lh*0.25,3,lh*0.5);
+        c.font='600 '+(lh>78?19:16)+'px '+FD;c.fillStyle='#e9f1ff';c.fillText(clip(c,nm,lw-14),lx,ly+4);
+        c.font='400 12px '+FD;c.fillStyle='#8a98bb';c.fillText(clip(c,r.hw||'',lw-14),lx,ly+21);
+        c.font='600 13px '+FM;c.fillStyle=col;c.fillText(fmtRate(L.r),lx,ly+39);
+        if(lh>78&&run&&L.bh){c.font='500 11px '+FM;let z=0;while(z<L.bh.length&&L.bh[z]==='0')z++;const s0=L.bh.slice(0,z),s1=L.bh.slice(z,14);c.fillStyle='#ffc83d';c.fillText(s0,lx,ly+56);const w0=c.measureText(s0).width;c.fillStyle='#56648a';c.fillText(s1+'… '+Math.max(0,L.b)+'/'+d.bits,lx+w0,ly+56)}
+        // Balken Hashrate
+        c.fillStyle='rgba(255,255,255,.06)';c.fillRect(lx+96,ly+31,lw-110,4);c.fillStyle=col;c.fillRect(lx+96,ly+31,(lw-110)*share,4);
+      }
+      if(win&&!cp&&!dn){c.font='700 '+(cp?12:15)+'px '+FD;c.fillStyle=col;c.textAlign='right';c.shadowColor=col;c.shadowBlur=14;c.fillText('SIEGER',x1-4,cy-(cp?12:18));c.shadowBlur=0;c.textAlign='left'}
+    });
+    // Partikel
+    c.font='600 11px '+FM;
+    for(let i=this.parts.length-1;i>=0;i--){const q=this.parts[i];q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt*0.9;if(q.life<=0||q.x<x0-20){this.parts.splice(i,1);continue}c.fillStyle=hexA(q.col,q.life*0.8);c.fillText(q.ch,q.x,q.y+4)}
+    // Effekte: Schockwelle bei neuem Block
+    for(let i=this.fx.length-1;i>=0;i--){
+      const f=this.fx[i],a=(performance.now()-f.t)/1000;if(a>1.6){this.fx.splice(i,1);continue}
+      const idx=rs.findIndex(r=>r.id===f.id);if(idx<0)continue;
+      const y=top+idx*lh,cy=cp?y+lh*(cd?0.7:0.66):y+lh/2,bx=x0+f.n/k*(x1-x0);
+      c.strokeStyle=hexA(f.color,Math.max(0,1-a));c.lineWidth=3;c.beginPath();c.arc(bx,cy,10+a*(cp?40:70),0,Math.PI*2);c.stroke();
+      c.font='700 '+(cp?13:16)+'px '+FD;c.fillStyle=hexA(f.color,Math.max(0,1-a*0.7));c.textAlign='center';c.fillText(d.blockLabel?d.blockLabel(f):'BLOCK!',bx,cy-16-a*26);c.textAlign='left';
+    }
+  }
+}
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function hexA(h,a){const n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+Math.max(0,Math.min(1,a)).toFixed(3)+')'}
+function clip(c,s,w){s=String(s||'');if(c.measureText(s).width<=w)return s;while(s.length>1&&c.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'}
+
+/* Monte-Carlo-Prognose: Rennen 2000-mal zufällig durchspielen */
+let FC={key:'',t:0,v:null};
+function forecast(sh,lv){
+  if(!sh||!sh.racers.length)return null;
+  const ids=sh.racers.map(r=>r.id),rates=ids.map(id=>((lv&&lv.racers||{})[id]||{}).r||0),tot=rates.reduce((a,b)=>a+b,0);
+  if(!(tot>0))return null;
+  const K=sh.k,base=ids.map(id=>sh.status==='running'||sh.status==='finished'?(sh.scores[id]||0):0);
+  const key=ids.join()+'|'+rates.map(r=>Math.round(r/tot*50)).join()+'|'+base.join()+'|'+K+'|'+sh.status;
+  const now=Date.now();
+  if(FC.v&&(FC.key===key||now-FC.t<1500)){FC.v.tot=tot;return FC.v}
+  const cum=[];let c=0;rates.forEach(r=>{c+=r/tot;cum.push(c)});
+  const wins=ids.map(()=>0),N=2000,done=sh.status==='finished';let bsum=0;
+  for(let t=0;t<N&&!done;t++){const s=base.slice();let nb=0;for(;;){const u=Math.random();let i=0;while(i<cum.length-1&&u>cum[i])i++;s[i]++;nb++;if(s[i]>=K){wins[i]++;break}}bsum+=nb}
+  const p=done?ids.map(id=>id===sh.winner?1:0):wins.map(x=>x/N);
+  FC={key,t:now,v:{ids,p,share:rates.map(r=>r/tot),expBlocks:done?0:bsum/N,tot}};
+  return FC.v;
+}
+
+/* =====================================================================
+   5) APP-ZUSTAND
+   ===================================================================== */
+const S={screen:'login',pub:null,pubAt:0,me:jget('bkc.me'),meInfo:null,meT:0,key:ssGet('bkc.key')};
+function defaultShow(){return {raceNo:1,raceId:'r1-'+rid(4),status:'setup',racers:[],diffMode:'auto',bits:20,targetSec:8,k:3,height:0,prev:'',ts:0,scores:{},chain:[],winner:null,log:[],blockStart:0,raceStart:0,raceEnd:0}}
+
+function goto(scr){
+  S.screen=scr;
+  ['login','bettor','master','worker'].forEach(x=>$('scr-'+x).hidden=x!==scr);
+  if(scr==='worker'){if(location.hash!=='#worker')location.hash='worker'}
+  else if(location.hash==='#worker')location.hash='';
+  document.body.classList.toggle('stage',false);
+  $('m-secret').hidden=true;
+  window.scrollTo(0,0);renderAll();
+}
+function renderHeader(){
+  const h=$('hdr'),mode=API.mode==='server'?(API.online?'<span class="pill good">Live-Server</span>':'<span class="pill bad">Verbindung weg</span>'):API.mode==='local'?'<span class="pill warn">Lokaler Modus</span>':'<span class="pill">Verbinde …</span>';
+  if(S.screen==='bettor'&&S.me)h.innerHTML=mode+'<button class="btn sm ghost" id="h-out">Konto</button>';
+  else if(S.screen==='master')h.innerHTML=mode+'<span class="pill info plain">Spielleitung</span>';
+  else if(S.screen==='worker')h.innerHTML=mode+'<span class="pill info plain">Racer-PC</span>';
+  else h.innerHTML=mode;
+  const o=$('h-out');if(o)o.onclick=()=>goto('login');
+}
+
+/* =====================================================================
+   6) LOGIN
+   ===================================================================== */
+function renderLogin(){
+  const known=!!S.me;
+  $('acc-new').hidden=known;$('acc-known').hidden=!known;
+  if(known){$('acc-name').textContent=S.me.name;$('acc-bal').textContent=S.meInfo?fmt(S.meInfo.balance)+' BKC':'…'}
+  $('mode-note').textContent=API.mode==='local'?'Lokaler Modus (nur dieser Browser)':API.mode==='server'?'Mit dem Live-Server verbunden':'';
+  const key=$('in-key').value.trim();
+  $('b-go').textContent=key?'Zum Master-Dashboard →':known?'Weiter als '+S.me.name+' →':'Konto erstellen & weiter →';
+}
+function lmsg(t){$('login-msg').textContent=t||''}
+async function createAccount(name){
+  const r=await API.call('account',{name});
+  S.me={id:r.id,secret:r.secret,name:r.name};jset('bkc.me',S.me);
+  S.meInfo={balance:r.balance,bet:null,name:r.name};
+}
+$('f-login').addEventListener('submit',async e=>{
+  e.preventDefault();lmsg('');
+  const name=$('in-name').value.trim(),key=$('in-key').value.trim(),btn=$('b-go');
+  btn.disabled=true;
+  try{
+    if(key){
+      await API.call('master/login',{key});
+      S.key=key;ssSet('bkc.key',key);
+      if(name&&!S.me){try{await createAccount(name)}catch(e){toast(e.message)}}
+      $('in-key').value='';startMaster();
+    }else{
+      if(!S.me){if(name.length<2){lmsg('Gib zuerst deinen Namen ein (mindestens 2 Zeichen).');$('in-name').focus();return}await createAccount(name)}
+      goto('bettor');refreshMe(true);
+    }
+  }catch(err){lmsg(err.message||'Das hat nicht geklappt.')}
+  finally{btn.disabled=false;renderLogin()}
+});
+$('in-key').addEventListener('input',renderLogin);
+$('b-forget').onclick=()=>$('forget-confirm').hidden=false;
+$('b-forget-no').onclick=()=>$('forget-confirm').hidden=true;
+$('b-forget-yes').onclick=()=>{S.me=null;S.meInfo=null;jset('bkc.me',null);$('forget-confirm').hidden=true;renderLogin();$('in-name').focus()};
+$('lnk-worker').addEventListener('click',e=>{e.preventDefault();goto('worker')});
+
+/* =====================================================================
+   7) ZUSCHAUER: wählen, setzen, warten, mitfiebern
+   ===================================================================== */
+let PICK=null,BV=null,pickKey='';
+async function refreshMe(force){
+  if(!S.me)return;
+  if(!force&&performance.now()-S.meT<3500)return;
+  S.meT=performance.now();
+  try{S.meInfo=await API.call('me',{id:S.me.id,secret:S.me.secret})}
+  catch(e){if(e.status===401){S.me=null;S.meInfo=null;jset('bkc.me',null);goto('login');lmsg('Dein Konto gibt es nicht mehr (die Show wurde zurückgesetzt). Leg bitte ein neues an.')}}
+  renderAll();
+}
+function myBet(){const sh=S.pub&&S.pub.show;return S.meInfo&&sh&&S.meInfo.raceId===sh.raceId?S.meInfo.bet:null}
+function quoteFor(id){const st=S.pub&&S.pub.stakes&&S.pub.stakes[id]||0;return st?S.pub.pot/st:0}
+let lastPhaseKey='';
+function bettorPhase(){
+  const sh=S.pub&&S.pub.show;
+  if(!sh||sh.status==='setup')return 'closed';
+  if(sh.status==='betting')return myBet()&&!S.changing?'wait':'pick';
+  return sh.status==='running'?'live':'result';
+}
+function renderBettor(){
+  if(!S.me)return;
+  const sh=S.pub&&S.pub.show,ph=bettorPhase(),bal=S.meInfo?S.meInfo.balance:0;
+  $('bv-hello').textContent='Hallo '+S.me.name;$('bv-bal').textContent=fmt(bal);
+  const pk=ph+'|'+(sh?sh.raceId:'');
+  if(pk!==lastPhaseKey){if(lastPhaseKey)window.scrollTo(0,0);lastPhaseKey=pk;$('bv-msg').textContent='';$('bv-msg2').textContent=''}
+  $('bv-phase').textContent=!sh?'Noch keine Show':{closed:'Rennen '+sh.raceNo+' · Wetten bald offen',pick:'Rennen '+sh.raceNo+' · Wetten offen',wait:'Rennen '+sh.raceNo+' · Wetten offen',live:'Rennen '+sh.raceNo+' · läuft',result:'Rennen '+sh.raceNo+' · beendet'}[ph];
+  $('bv-closed').hidden=ph!=='closed';$('bv-pick').hidden=ph!=='pick';$('bv-wait').hidden=ph!=='wait';
+  $('bv-live').hidden=!(ph==='live'||ph==='result');$('bv-result').hidden=ph!=='result';
+  const L=sh&&S.pub.live||{racers:{}},fc=sh?forecast(sh,L):null;
+  renderDev(sh,L);
+  if(ph==='closed'){
+    $('bv-closed-t').textContent=sh?'Gleich geht\'s los':'Die Show hat noch nicht begonnen';
+    $('bv-closed-s').textContent=sh&&sh.crowd?'Heute rechnet jedes Handy selbst – auch deins! Diese Geräte sind schon dabei:':sh&&sh.racers.length?'Die Spielleitung öffnet gleich die Wetten. Diese Rechner sind am Start:':'Sobald die Spielleitung startet, erscheinen hier die Racer.';
+    $('bv-preview').innerHTML=sh?sh.racers.map(r=>'<div class="rc" style="--c:'+esc(r.color)+'"><span class="nm">'+esc(r.name)+(r.id===S.me.id?' (du)':'')+'</span><span class="hw">'+esc(r.hw)+'</span></div>').join(''):'';
+  }
+  if(ph==='pick'){
+    const key=sh.racers.map(r=>r.id+r.name+r.color).join();
+    if(PICK&&!sh.racers.some(r=>r.id===PICK))PICK=null;
+    if(!PICK&&myBet())PICK=myBet().r;
+    if(key!==pickKey){pickKey=key;
+      $('bv-racers').innerHTML=sh.racers.map(r=>'<button type="button" class="rc" data-r="'+esc(r.id)+'" style="--c:'+esc(r.color)+'"><span class="nm">'+esc(r.name)+(r.id===S.me.id?' (du)':'')+'</span><span class="hw">'+esc(r.hw)+'</span><span class="st"><span>Rate <b data-f="rate"></b></span><span>Chance <b data-f="p"></b></span></span><span class="st"><span class="q" data-f="q"></span><span data-f="s"></span></span></button>').join('');
+    }
+    sh.racers.forEach((r,i)=>{
+      const el=$('bv-racers').querySelector('[data-r="'+CSS.escape(r.id)+'"]');if(!el)return;
+      el.setAttribute('aria-pressed',String(PICK===r.id));
+      const st=S.pub.stakes[r.id]||0,q=quoteFor(r.id),j=fc?fc.ids.indexOf(r.id):-1;
+      el.querySelector('[data-f=rate]').textContent=fmtRate((L.racers[r.id]||{}).r);
+      el.querySelector('[data-f=p]').textContent=fc&&j>=0?fmtPct(fc.p[j]):'–';
+      el.querySelector('[data-f=q]').textContent=q?'Quote '+fmtQ(q):'Quote: ganzer Pot';
+      el.querySelector('[data-f=s]').textContent=fmt(st)+' BKC gesetzt';
+    });
+    $('bv-pot1').textContent='Pot '+fmt(S.pub.pot)+' BKC'+(S.pub.jackpot?' · inkl. Jackpot '+fmt(S.pub.jackpot):'');
+    const old=myBet(),avail=bal+(old?old.a:0);
+    $('bv-max').textContent='verfügbar: '+fmt(avail)+' BKC';
+    $('bv-range').max=Math.max(1,avail);
+    let a=Math.floor(Number($('bv-amount').value));
+    const pr=sh.racers.find(r=>r.id===PICK);
+    if(pr&&a>=1){const st=(S.pub.stakes[PICK]||0)-(old&&old.r===PICK?old.a:0)+a,pot=S.pub.pot-(old?old.a:0)+a;$('bv-calc').innerHTML='Gewinnt <b>'+esc(pr.name)+'</b>, bekommst du jetzt etwa <b class="hz">'+fmt(Math.floor(a/st*pot))+' BKC</b>. Die Quote ändert sich, bis das Rennen startet.'}
+    else $('bv-calc').textContent='Tippe oben auf einen Racer und wähle deinen Einsatz.';
+    $('bv-bet').disabled=!(pr&&a>=1&&a<=avail);
+    $('bv-bet').textContent=pr&&a>=1?'Setze '+fmt(a)+' BKC auf '+pr.name:'Wette setzen';
+  }
+  if(ph==='wait'){
+    const b=myBet(),r=sh.racers.find(x=>x.id===b.r),q=quoteFor(b.r);
+    $('bv-radar').style.setProperty('--c',r?r.color:'var(--cyan)');
+    $('bv-betline').innerHTML='<span class="dot" style="--c:'+esc(r?r.color:'#888')+'"></span><span><b class="hz">'+fmt(b.a)+' BKC</b> auf <b>'+esc(r?r.name:'?')+'</b></span>';
+    $('bv-k-pot').textContent=fmt(S.pub.pot)+' BKC';$('bv-k-q').textContent=fmtQ(q);$('bv-k-n').textContent=fmt(S.pub.nBets);
+    $('bv-k-hint').textContent=q?'Gewinnt '+(r?r.name:'dein Racer')+' jetzt, bekommst du etwa '+fmt(Math.floor(b.a*q))+' BKC.':'';
+  }
+  if(ph==='live'||ph==='result'){
+    if(!BV)BV=new RaceViz($('bv-canvas'),{compact:true});
+    const n=sh.racers.length;$('bv-vizwrap').style.height=Math.max(180,18+n*(n>6?40:62))+'px';
+    BV.set(Object.assign(vizData(sh,L,S.pubAt,myBet()?myBet().r:null),{self:sh.crowd?S.me.id:null}));
+    const ms=(L.raceMs||0)+(sh.status==='running'?Math.max(0,performance.now()-S.pubAt):0);
+    $('bv-live-time').textContent=fmtDur(ms);
+    const b=myBet(),r=b?sh.racers.find(x=>x.id===b.r):null;
+    $('bv-live-t').textContent=sh.status==='running'?'Live: Block #'+sh.height+' wird gesucht':'Endstand';
+    $('bv-live-s').innerHTML=(b?'Dein Tipp: <b class="hz">'+fmt(b.a)+' BKC</b> auf <b>'+esc(r?r.name:'?')+'</b> · ':'Diesmal hast du nicht gewettet · ')+'Sieg bei '+sh.k+' '+(sh.k===1?'Block':'Blöcken')+', Ziel: Hash mit '+sh.bits+' Null-Bits';
+  }
+  if(ph==='result'){
+    const res=S.pub.result,b=myBet(),w=res?sh.racers.find(x=>x.id===res.winner):null,col=w?w.color:'#ffc83d';
+    let h='';
+    if(!res||(b&&(!S.meInfo||S.meInfo.won==null))){h='<div class="phase">Auswertung …</div><p class="muted" style="margin:0">Der Server zahlt gerade aus.</p>';if(res)refreshMe(false)}
+    else if(b&&S.meInfo&&S.meInfo.won>0)h='<div class="phase">Gewonnen!</div><div class="big">+'+fmt(S.meInfo.won)+' BKC</div><p class="muted" style="margin:0">'+esc(res.winnerName)+' hat das Rennen gewonnen. Neues Guthaben: <b class="hz">'+fmt(S.meInfo.balance)+' BKC</b></p>';
+    else if(b)h='<div class="phase" style="color:var(--bad)">Leider verloren</div><div class="big">−'+fmt(b.a)+' BKC</div><p class="muted" style="margin:0">Gewonnen hat <b style="color:'+esc(col)+'">'+esc(res.winnerName)+'</b>. '+(res.payouts.length?'':'Niemand lag richtig – der Pot geht als Jackpot ins nächste Rennen.')+'</p>';
+    else h='<div class="phase">Rennen beendet</div><div class="big" style="color:'+esc(col)+'">'+esc(res.winnerName)+'</div><p class="muted" style="margin:0">hat gewonnen. Im nächsten Rennen kannst du wieder setzen.</p>';
+    if(res)h+='<p class="hint" style="margin:8px 0 0">Gleich öffnet die Spielleitung die Wetten für das nächste Rennen.</p>';
+    const rc=$('bv-result');rc.className='card result '+(b&&S.meInfo&&S.meInfo.won>0?'win':b?'lose':'');rc.innerHTML=h;
+  }
+  // Rangliste
+  const top=S.pub&&S.pub.top||[];
+  $('bv-players').textContent=S.pub?fmt(S.pub.players)+' Spieler':'';
+  $('bv-top').innerHTML=top.length?top.slice(0,5).map((x,i)=>'<li class="'+(x.n===S.me.name?'me':'')+'"><span>'+(i+1)+'. '+esc(x.n)+'</span><span class="mono">'+fmt(x.b)+' BKC</span></li>').join(''):'<li><span class="muted">Noch niemand da.</span></li>';
+}
+$('bv-racers').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;PICK=b.dataset.r;renderBettor()});
+$('bv-chips').addEventListener('click',e=>{const v=e.target.dataset.a;if(!v)return;const old=myBet(),avail=(S.meInfo?S.meInfo.balance:0)+(old?old.a:0);$('bv-amount').value=v==='all'?Math.max(1,avail):Math.min(Number(v),Math.max(1,avail));$('bv-range').value=$('bv-amount').value;renderBettor()});
+$('bv-range').addEventListener('input',()=>{$('bv-amount').value=$('bv-range').value;renderBettor()});
+$('bv-amount').addEventListener('input',()=>{$('bv-range').value=$('bv-amount').value;renderBettor()});
+$('bv-bet').onclick=async()=>{
+  const a=Math.floor(Number($('bv-amount').value)),m=$('bv-msg');$('bv-bet').disabled=true;
+  try{const r=await API.call('bet',{id:S.me.id,secret:S.me.secret,racer:PICK,amount:a});
+    S.meInfo=Object.assign({},S.meInfo,{balance:r.balance,bet:r.bet,raceId:S.pub.show.raceId});S.changing=false;
+    m.className='msg ok';m.textContent='Wette gesetzt!';await poll(true);
+  }catch(e){m.className='msg err';m.textContent=e.message;$('bv-bet').disabled=false}
+};
+$('bv-change').onclick=()=>{S.changing=true;renderBettor()};
+$('bv-unbet').onclick=async()=>{
+  try{const r=await API.call('unbet',{id:S.me.id,secret:S.me.secret});S.meInfo=Object.assign({},S.meInfo,{balance:r.balance,bet:null});PICK=null;await poll(true)}
+  catch(e){$('bv-msg2').className='msg err';$('bv-msg2').textContent=e.message}
+};
+
+/* =====================================================================
+   7b) PUBLIKUM RECHNET MIT: dieses Handy ist selbst ein Racer
+   Nur wenn die Spielleitung den Modus "Publikum" gewählt hat.
+   Das Handy meldet sich alle 2 s mit seinem Konto (nicht mit dem
+   Master-Key) und rechnet mit allen Kernen bis auf einen.
+   ===================================================================== */
+const CM={on:lsGet('bkc.cm','1')!=='0',miners:[],ts:[],job:null,jobKey:null,submitted:null,sol:null,sample:'',lastBeat:0,joined:false,wake:null,found:0};
+const CM_THREADS=Math.max(1,Math.min(6,CORES-1));
+function deviceName(){const u=navigator.userAgent;const t=/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?(/Mobile/.test(u)?'Android-Handy':'Android-Tablet'):/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows-PC':/Linux/.test(u)?'Linux-PC':'Gerät';return t+' · '+CORES+' Kerne'}
+function cmStart(){
+  if(CM.miners.length)return;
+  for(let i=0;i<CM_THREADS;i++){const w=new Worker(WORKER_URL);w.onmessage=e=>cmMsg(i,e.data);CM.miners.push(w)}
+  CM.ts=CM.miners.map(()=>({rate:0,best:-1,bestHex:'',jobHashes:0}));CM.jobKey=undefined;
+  try{if(navigator.wakeLock&&!CM.wake)navigator.wakeLock.request('screen').then(l=>CM.wake=l).catch(()=>{})}catch(e){}
+}
+function cmStop(){if(!CM.miners.length)return;CM.miners.forEach(m=>m.terminate());CM.miners=[];CM.ts=[];CM.job=null;CM.jobKey=null;try{if(CM.wake)CM.wake.release()}catch(e){}CM.wake=null}
+function cmTick(){
+  const sh=S.pub&&S.pub.show,want=!!(S.screen==='bettor'&&S.me&&CM.on&&sh&&sh.crowd);
+  if(!want){cmStop();if(CM.joined&&S.me){CM.joined=false;API.call('racer/leave',{id:S.me.id,secret:S.me.secret}).catch(()=>{})}return}
+  if(CM.race!==sh.raceId){CM.race=sh.raceId;CM.found=0;CM.sol=null}
+  const inR=sh.racers.some(r=>r.id===S.me.id);let key=null,job=null;
+  if(sh.status==='running'&&inR){key=sh.raceId+':'+sh.height+':'+sh.bits;job={jobId:sh.raceId+':'+sh.height,prefix:'BKC|'+sh.height+'|'+sh.prev+'|'+sh.ts+'|'+S.me.id+'|',bits:sh.bits}}
+  else if(sh.status==='betting'){key='warm';job={jobId:'warm',prefix:'BKC|warmup|'+S.me.id+'|',bits:257}}
+  if(job)cmStart();else cmStop();   // zwischen den Rennen: angemeldet, aber Akku schonen
+  if(job&&key!==CM.jobKey){
+    CM.jobKey=key;CM.job=job;const n=CM.miners.length;
+    CM.ts.forEach(t=>{t.best=-1;t.bestHex='';t.jobHashes=0});
+    CM.miners.forEach((m,i)=>m.postMessage({type:'job',jobId:job.jobId,prefix:job.prefix,bits:job.bits,start:i,stride:n,rate:0}));
+  }
+  if(performance.now()-CM.lastBeat>1900)cmBeat();
+}
+function cmMsg(i,m){
+  if(!CM.job||m.jobId!==CM.job.jobId)return;const t=CM.ts[i];if(!t)return;
+  if(m.type==='stat'){t.rate=m.rate;t.best=m.best;t.bestHex=m.bestHex;t.jobHashes=m.jobHashes;CM.sample=m.sample}
+  else if(m.type==='found'){
+    if(CM.submitted===CM.jobKey)return;CM.submitted=CM.jobKey;
+    CM.miners.forEach(x=>x.postMessage({type:'stop'}));CM.found++;
+    CM.sol={jobId:m.jobId,nonce:m.nonce,hash:m.hash};cmBeat();   // Fund sofort melden
+  }
+}
+function cmTotals(){let r=0,b=-1,bh='',h=0;CM.ts.forEach(t=>{r+=t.rate||0;h+=t.jobHashes||0;if(t.best>b){b=t.best;bh=t.bestHex}});return {rate:CM.job?r:0,best:b,bestHex:bh,hashes:h}}
+function cmBeat(){
+  if(!S.me)return;CM.lastBeat=performance.now();const T=cmTotals();
+  API.call('racer/beat',{id:S.me.id,secret:S.me.secret,data:{hw:deviceName(),rate:Math.round(T.rate),threads:CM.miners.length,jobId:CM.job?CM.job.jobId:null,hashes:T.hashes,best:T.best,bestHex:T.bestHex,sample:CM.sample,sol:CM.sol}})
+    .then(()=>{CM.joined=true}).catch(()=>{});
+}
+function renderDev(sh,L){
+  const card=$('bv-dev');card.hidden=!(sh&&sh.crowd);if(card.hidden)return;
+  const T=cmTotals(),inR=sh.racers.some(r=>r.id===S.me.id),mining=CM.miners.length>0;
+  card.classList.toggle('on',mining);
+  $('bv-dev-tg').textContent=CM.on?'Pausieren':'Mitrechnen';
+  const ranks=sh.racers.map(r=>[r.id,((L.racers||{})[r.id]||{}).r||0]).sort((a,b)=>b[1]-a[1]),pl=ranks.findIndex(x=>x[0]===S.me.id)+1;
+  $('bv-dev-rate').textContent=mining?fmtRate(T.rate):'–';
+  let ph,txt;
+  if(!CM.on){ph='Pausiert';txt='Dein Gerät rechnet gerade nicht mit und ist kein Racer.'}
+  else if(sh.status==='running'&&inR){ph='Rechnet an Block #'+sh.height;txt=(pl?'Platz '+pl+' von '+sh.racers.length+' nach Hashrate · ':'')+(T.best>=0?'bester Hash '+T.best+'/'+sh.bits+' Null-Bits':'sucht …')}
+  else if(sh.status==='running'){ph='Nächstes Rennen';txt='Dieses Rennen lief schon. Ab dem nächsten rechnest du mit.'}
+  else if(sh.status==='betting'){ph='Dein Gerät läuft warm';txt=(inR&&pl?'Platz '+pl+' von '+sh.racers.length+' nach Hashrate. ':'Gleich erscheinst du als Racer. ')+'Lass den Bildschirm an, sonst bremst das Handy.'}
+  else if(sh.status==='finished'){ph='Rennen vorbei';txt=CM.found?'Dein Gerät hat '+CM.found+' Block'+(CM.found===1?'':'s')+' gefunden.':'Im nächsten Rennen rechnest du wieder mit.'}
+  else{ph='Dein Gerät ist angemeldet';txt='Sobald die Wetten öffnen, misst dein Gerät seine Rechenleistung.'}
+  $('bv-dev-ph').textContent=ph;$('bv-dev-s').textContent=txt;
+}
+$('bv-dev-tg').onclick=()=>{CM.on=!CM.on;lsSet('bkc.cm',CM.on?'1':'0');cmTick();renderBettor()};
+
+function vizData(sh,lv,liveT,highlight){
+  return {raceId:sh.raceId,status:sh.status,racers:sh.racers,k:sh.k,scores:sh.scores||{},bits:sh.bits,winner:sh.winner,
+    live:(lv&&lv.racers)||{},liveT,highlight,blockLabel:f=>'BLOCK '+f.n+'/'+sh.k,empty:'Noch keine Racer'};
+}
+
+/* =====================================================================
+   8) MASTER: das Rennen steuern
+   ===================================================================== */
+function defaultSolo(){return [
+  {id:'pc-'+rid(6),name:'Esprimo 1',hw:'Fujitsu Esprimo P400',power:70},
+  {id:'pc-'+rid(6),name:'Esprimo 2',hw:'Fujitsu Esprimo P400',power:78},
+  {id:'pc-'+rid(6),name:'Lenovo 1',hw:'Lenovo Desktop-PC',power:88},
+  {id:'pc-'+rid(6),name:'Lenovo 2',hw:'Lenovo Desktop-PC',power:100}]}
+const CFG=Object.assign({mode:'solo',solo:null},jget('bkc.cfg')||{});
+if(!Array.isArray(CFG.solo)||!CFG.solo.length)CFG.solo=defaultSolo();
+const saveCfg=()=>jset('bkc.cfg',CFG);saveCfg();
+
+const ENG={active:false,observer:false,ctrl:rid(8),miners:{},stats:{},samples:[],processed:new Set(),feedInit:false,remote:{},feedT:0,
+  lastLiveAt:0,R:0,seen:{},live:{racers:{},total:0},liveT:0,result:null,timers:[],lastChainLen:0};
+let ST=defaultShow();
+
+/* Pro Ziel immer nur EIN Schreibvorgang gleichzeitig; neuere Daten ersetzen wartende */
+function makeWriter(fn){let busy=false,pending=null;return d=>{pending=d;if(busy)return;busy=true;(async()=>{while(pending){const x=pending;pending=null;try{await fn(x)}catch(e){onMasterErr(e)}}busy=false})()}}
+const writeShow=makeWriter(async s=>{const r=await API.call('master/show',{key:S.key,show:s});if(r&&r.result)ENG.result=r.result});
+function onMasterErr(e){console.warn(e);if(e&&e.status===403){toast('Master-Key ungültig.');logoutMaster()}else if(e&&e.status===0){}else if(e)toast(e.message||'Fehler')}
+
+const racerById=id=>ST.racers.find(r=>r.id===id)||null;
+const currentJobId=()=>ST.status==='running'?ST.raceId+':'+ST.height:(ST.status==='betting'?'warm':null);
+const prefixFor=id=>'BKC|'+ST.height+'|'+ST.prev+'|'+ST.ts+'|'+id+'|';
+function addLog(k,m){ST.log.unshift({t:Date.now(),k,m});if(ST.log.length>40)ST.log.length=40}
+function saveShow(){if(!ENG.active)return;ST.crowd=CFG.mode==='crowd';writeShow(clone(ST));renderMaster()}
+
+/* Wie schnell hasht EIN Kern dieses Geräts? (0,25 s Messung) */
+function benchmark(){const mid=SHA.midstate('BKC|bench|');let n=0;const t0=performance.now();while(performance.now()-t0<250){for(let i=0;i<2000;i++)SHA.hashNonce(mid,n++)}return n/((performance.now()-t0)/1000)}
+function soloRate(s){const n=CFG.solo.length,scale=Math.min(1,Math.max(1,CORES-1)/n);return Math.max(500,Math.round(ENG.R*0.85*scale*s.power/100))}
+// Handys im Publikum melden sich nur alle 2 s -> etwas mehr Geduld
+const fresh=w=>w&&ENG.feedT-w.at<(w.crowd?9000:6000);
+/* Farbe für Racer i: erst die 8 Hausfarben, danach im "goldenen Winkel" verteilte Farbtöne */
+function colorFor(i){if(i<PALETTE.length)return PALETTE[i];const h=(i*137.508)%360,f=n=>{const k=(n+h/30)%12,a=0.85*Math.min(0.62,1-0.62);return Math.round(255*(0.62-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)}
+
+function buildRoster(){
+  let list;
+  if(CFG.mode==='solo')list=CFG.solo.map(s=>({id:s.id,name:s.name,hw:s.hw}));
+  else if(CFG.mode==='crowd')list=Object.values(ENG.remote).filter(w=>w.crowd&&fresh(w)).sort((a,b)=>(ENG.seen[a.id]||0)-(ENG.seen[b.id]||0)).slice(0,40).map(w=>({id:w.id,name:w.name,hw:w.hw||'Gerät'}));
+  else list=Object.values(ENG.remote).filter(w=>!w.crowd&&fresh(w)).map(w=>({id:w.id,name:w.name,hw:w.hw||(w.threads+' Threads')})).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  list.forEach((r,i)=>r.color=colorFor(i));
+  return list;
+}
+const rosterKey=l=>l.map(r=>r.id+'='+r.name+'='+r.hw).join(',');
+
+async function startMaster(){
+  goto('master');
+  if(!ENG.R)ENG.R=benchmark();
+  await poll(true);
+  const lv=S.pub&&S.pub.live;
+  if(lv&&lv.ctrl&&lv.ctrl!==ENG.ctrl&&S.pub.t-lv.at<5000){ENG.observer=true;renderMaster();return}
+  takeControl();
+}
+function takeControl(){
+  ENG.observer=false;ENG.active=true;ENG.feedInit=false;ENG.processed=new Set();ENG.lastLiveAt=0;
+  ST=S.pub&&S.pub.show?Object.assign(defaultShow(),clone(S.pub.show)):defaultShow();
+  if(ST.status==='running'&&!ST.blockStart){ST.blockStart=Date.now();ST.raceStart=Date.now()}
+  if(ST.status!=='running')ST.racers=buildRoster();
+  ENG.lastChainLen=ST.chain.length;
+  saveShow();dispatch();pushLive();
+  ENG.timers.forEach(clearInterval);ENG.timers=[setInterval(masterTick,250),setInterval(pushLive,1000)];
+}
+function stopEngine(){ENG.active=false;ENG.timers.forEach(clearInterval);ENG.timers=[];Object.values(ENG.miners).forEach(m=>m.terminate());ENG.miners={};ENG.stats={}}
+function resign(){stopEngine();ENG.observer=true;toast('Ein anderes Gerät hat die Steuerung übernommen.');renderMaster()}
+function logoutMaster(){stopEngine();ENG.observer=false;S.key=null;ssSet('bkc.key',null);goto('login')}
+
+function masterTick(){
+  if(!ENG.active)return;
+  if(ST.status==='setup'||ST.status==='betting'){const r=buildRoster();if(rosterKey(r)!==rosterKey(ST.racers)){ST.racers=r;saveShow();dispatch()}}
+  ENG.live=liveLocal();ENG.liveT=performance.now();
+  renderMaster();
+}
+/* Aufträge an die Solo-Racer verteilen (echte PCs holen sich den Auftrag selbst) */
+function dispatch(){
+  const jid=currentJobId(),want=ENG.active&&CFG.mode==='solo'?CFG.solo:[];
+  Object.keys(ENG.miners).forEach(id=>{if(!want.some(s=>s.id===id)){ENG.miners[id].terminate();delete ENG.miners[id];delete ENG.stats[id]}});
+  want.forEach(s=>{
+    let m=ENG.miners[s.id];
+    if(!m){m=new Worker(WORKER_URL);m.onmessage=e=>onVirtMsg(s.id,e.data);ENG.miners[s.id]=m}
+    const st=ENG.stats[s.id]||(ENG.stats[s.id]={rate:0});
+    const active=jid&&!!racerById(s.id),rate=soloRate(s);
+    const sig=active?jid+'|'+rate+'|'+(jid==='warm'?'':ST.bits+'|'+ST.prev):'stop';
+    if(st.sig===sig)return;
+    st.sig=sig;st.jobId=active?jid:null;st.best=-1;st.bestHex='';st.jobHashes=0;
+    if(!active){m.postMessage({type:'stop'});st.rate=0;return}
+    const job=jid==='warm'?{prefix:'BKC|warmup|'+s.id+'|',bits:257}:{prefix:prefixFor(s.id),bits:ST.bits};
+    m.postMessage({type:'job',jobId:jid,prefix:job.prefix,bits:job.bits,start:0,stride:1,rate});
+  });
+}
+function onVirtMsg(id,m){
+  if(!ENG.active)return;const st=ENG.stats[id];if(!st||m.jobId!==st.jobId)return;
+  if(m.type==='stat'){st.rate=st.rate?st.rate*0.5+m.rate*0.5:m.rate;st.best=m.best;st.bestHex=m.bestHex;st.jobHashes=m.jobHashes;
+    if(ST.status==='running'){ENG.samples.unshift([id,m.sample]);if(ENG.samples.length>14)ENG.samples.length=14}}
+  else if(m.type==='found'){st.jobHashes=m.jobHashes;if(!onFound(id,m.nonce,m.jobId)){st.sig=null;dispatch()}}
+}
+/* Eingereichte Lösung prüfen: EIN Hash genügt. Finden ist teuer, Prüfen ist billig. */
+function onFound(id,nonce,jobId){
+  if(!ENG.active||ST.status!=='running')return false;
+  const w=racerById(id);if(!w||jobId!==ST.raceId+':'+ST.height)return false;
+  const hash=SHA.sha256hex(prefixFor(id)+nonce),z=zerosHex(hash);
+  if(z<ST.bits){addLog('bad',w.name+': ungültige Lösung abgelehnt ('+z+' statt '+ST.bits+' Null-Bits)');saveShow();return false}
+  const now=Date.now(),dt=now-ST.blockStart,L=liveLocal();let tries=0;Object.values(L.racers).forEach(x=>tries+=x.h||0);
+  ST.chain.push({h:ST.height,hash,prev:ST.prev,nonce,miner:id,name:w.name,color:w.color,dt,bits:ST.bits,tries});
+  if(ST.chain.length>60)ST.chain.splice(1,1);
+  ST.scores[id]=(ST.scores[id]||0)+1;
+  addLog('block',w.name+' findet Block #'+ST.height+' nach '+fmtDur(dt)+' · Nonce '+fmt(nonce));
+  if(ST.scores[id]>=ST.k){ST.status='finished';ST.winner=id;ST.raceEnd=now;addLog('win',w.name+' gewinnt Rennen '+ST.raceNo+'!')}
+  else{ST.height++;ST.prev=hash;ST.ts=now;ST.blockStart=now;autoAdjust(L.total)}
+  saveShow();dispatch();return true;
+}
+function autoAdjust(total){
+  if(ST.diffMode!=='auto'||!(total>0))return;
+  const nb=Math.max(8,Math.min(32,Math.round(Math.log2(total*ST.targetSec))));
+  if(nb!==ST.bits){addLog('diff','Schwierigkeit angepasst: '+ST.bits+' → '+nb+' Bit (Hashrate '+fmtRate(total)+')');ST.bits=nb}
+}
+function liveLocal(){
+  const out={racers:{},total:0,samples:ENG.samples.slice(0,10),raceMs:0,blockMs:0},jid=currentJobId(),act=ST.status==='betting'||ST.status==='running',now=Date.now(),E=Math.pow(2,ST.bits);
+  ST.racers.forEach(w=>{
+    let r=0,b=-1,bh='',h=0;
+    const s=ENG.stats[w.id],d=ENG.remote[w.id];
+    if(s&&CFG.mode==='solo'){r=s.rate||0;if(s.jobId===jid){b=s.best;bh=s.bestHex;h=s.jobHashes||0}}
+    else if(d&&fresh(d)){r=d.rate||0;if(d.jobId===jid){b=d.best;bh=d.bestHex;h=d.hashes||0}}
+    if(!act)r=0;
+    out.racers[w.id]={r:Math.round(r),p:ST.status==='running'?Math.min(1,h/E):0,b,bh:bh?bh.slice(0,24):'',h};
+    out.total+=r;
+  });
+  if(ST.status==='running'){out.raceMs=now-ST.raceStart;out.blockMs=now-ST.blockStart}
+  else if(ST.status==='finished')out.raceMs=ST.raceEnd-ST.raceStart;
+  return out;
+}
+async function pushLive(){
+  if(!ENG.active)return;
+  const L=Object.assign({},ENG.live.racers?ENG.live:liveLocal(),{ctrl:ENG.ctrl});
+  try{const r=await API.call('master/live',{key:S.key,live:L});ENG.lastLiveAt=r.at}catch(e){onMasterErr(e)}
+}
+/* Meldungen der Racer-PCs abholen, Lösungen prüfen */
+async function masterFeed(){
+  if(!S.key)return;
+  try{
+    const f=await API.call('master/feed',{key:S.key});ENG.feedT=f.t;const next={};
+    f.workers.forEach(w=>{next[w.id]=w;if(!ENG.seen[w.id])ENG.seen[w.id]=Date.now()});ENG.remote=next;
+    const first=!ENG.feedInit;ENG.feedInit=true;
+    f.workers.forEach(w=>{
+      if(ENG.active&&ST.status==='running'&&w.sample&&w.jobId===currentJobId()&&racerById(w.id)){ENG.samples.unshift([w.id,w.sample]);if(ENG.samples.length>14)ENG.samples.length=14}
+      if(!w.sol)return;const k=w.id+'|'+w.sol.jobId+'|'+w.sol.nonce;
+      if(ENG.processed.has(k))return;ENG.processed.add(k);
+      if(first||!ENG.active)return;
+      const ok=onFound(w.id,w.sol.nonce,w.sol.jobId);
+      if(!ok&&w.sol.jobId.startsWith(ST.raceId+':')){const h=+w.sol.jobId.split(':')[1],blk=ST.chain.find(b=>b.h===h);
+        if(blk&&blk.miner!==w.id&&racerById(w.id)){addLog('orphan',racerById(w.id).name+' war zu spät für Block #'+h+' – verwaister Block');saveShow()}}
+    });
+  }catch(e){onMasterErr(e)}
+  if(ENG.active&&S.pub&&S.pub.live&&S.pub.live.ctrl&&S.pub.live.ctrl!==ENG.ctrl&&S.pub.live.at>ENG.lastLiveAt+50&&ENG.lastLiveAt)resign();
+}
+
+/* Knöpfe des Rennablaufs */
+function openBetting(){if(!ENG.active||ST.status!=='setup')return;ST.racers=buildRoster();if(!ST.racers.length&&CFG.mode!=='crowd'){toast('Keine Racer da. Öffne das Technik-Panel und wähle, wer rechnet.');return}ST.status='betting';addLog('info','Wetten für Rennen '+ST.raceNo+' geöffnet');saveShow();dispatch()}
+function startRace(){
+  if(!ENG.active||ST.status!=='betting')return;
+  ST.racers=buildRoster();if(!ST.racers.length){toast('Keine Racer da.');return}
+  const now=Date.now(),g=SHA.sha256hex('BKC|genesis|'+ST.raceId);
+  ST.status='running';ST.scores={};ST.winner=null;
+  ST.chain=[{h:0,hash:g,prev:'0'.repeat(64),nonce:0,miner:null,name:'Genesis',color:null,dt:0,bits:0,tries:0}];
+  ST.height=1;ST.prev=g;ST.ts=now;ST.blockStart=now;ST.raceStart=now;ST.raceEnd=0;
+  autoAdjust(liveLocal().total);
+  addLog('start','Rennen '+ST.raceNo+' gestartet · '+ST.racers.length+' Racer · '+ST.bits+' Bit');
+  saveShow();dispatch();
+}
+function abortRace(){if(!ENG.active||ST.status!=='running')return;ST.status='betting';ST.chain=[];ST.scores={};ST.height=0;ST.raceStart=0;addLog('info','Rennen abgebrochen – Wetten bleiben stehen');saveShow();dispatch()}
+function nextRace(){
+  if(!ENG.active||ST.status!=='finished')return;
+  ST.raceNo++;ST.raceId='r'+ST.raceNo+'-'+rid(4);ST.status='betting';ST.chain=[];ST.scores={};ST.winner=null;ST.height=0;ST.raceStart=0;ST.raceEnd=0;ENG.result=null;
+  ST.racers=buildRoster();addLog('info','Wetten für Rennen '+ST.raceNo+' geöffnet');saveShow();dispatch();
+}
+async function resetShow(all){
+  if(!ENG.active)return;
+  try{await API.call('master/reset',{key:S.key,mode:all?'all':'balances'})}catch(e){onMasterErr(e);return}
+  const keep={diffMode:ST.diffMode,bits:ST.bits,targetSec:ST.targetSec,k:ST.k};
+  ST=Object.assign(defaultShow(),keep);ST.racers=buildRoster();ENG.result=null;
+  addLog('info',all?'Show zurückgesetzt, alle Konten gelöscht':'Show zurückgesetzt, alle Guthaben auf '+START_BAL+' BKC');
+  saveShow();dispatch();toast('Show zurückgesetzt.');
+}
+
+/* ---------- Master-Dashboard zeichnen ---------- */
+let MV=null,soloKey='',chainKey='';
+function renderMaster(){
+  if(S.screen!=='master')return;
+  const act=ENG.active,sh=act?ST:(S.pub&&S.pub.show)||defaultShow(),lv=act?ENG.live:(S.pub&&S.pub.live)||{racers:{},total:0};
+  const liveT=act?ENG.liveT:S.pubAt,s=sh.status,pub=S.pub||{pot:0,stakes:{},bets:[],nBets:0,players:0,jackpot:0};
+  const res=act?(ENG.result||(pub.result&&pub.result.raceId===sh.raceId?pub.result:null)):pub.result;
+  const fc=forecast(sh,lv);
+  // Titel
+  $('m-ey').textContent='Rennen '+sh.raceNo+' · '+sh.racers.length+' Racer · Sieg bei '+sh.k+' '+(sh.k===1?'Block':'Blöcken');
+  const w=sh.winner?sh.racers.find(r=>r.id===sh.winner):null;
+  $('m-title').textContent={setup:'Bereit',betting:'Wetten offen',running:'Block #'+sh.height+' wird gesucht',finished:'Sieger: '+(w?w.name:'?')}[s];
+  $('m-title').style.color=s==='finished'&&w?w.color:'';
+  // Kennzahlen
+  $('ms-pot').textContent=fmt(res?res.pool:pub.pot)+' BKC';
+  $('ms-jack').textContent=res?(res.payouts.length?res.payouts.length+' Gewinner':'→ Jackpot'):(pub.jackpot?'inkl. Jackpot '+fmt(pub.jackpot):'');
+  $('ms-rate').textContent=fmtRate(lv.total);
+  $('ms-ratesub').textContent=sh.crowd?fmt(sh.racers.length)+' Geräte im Publikum':'';
+  $('ms-bits').textContent=sh.bits+' Bit';$('ms-bitsub').textContent='≈ '+fmtBig(Math.pow(2,sh.bits))+' Versuche/Block';
+  const rms=(lv.raceMs||0)+(s==='running'&&!act?Math.max(0,performance.now()-liveT):0);
+  $('ms-time').textContent=s==='running'||s==='finished'?fmtDur(rms):'–';
+  $('ms-timesub').textContent=s==='running'?'Block: '+fmtDur((lv.blockMs||0)+(act?0:Math.max(0,performance.now()-liveT))):'';
+  $('ms-pl').textContent=fmt(pub.players)+' · '+fmt(pub.nBets);$('ms-plsub').textContent=fmt(pub.pot-(pub.jackpot||0))+' BKC gesetzt';
+  // Rennbahn
+  if(!MV)MV=new RaceViz($('m-canvas'));
+  const stage=document.body.classList.contains('stage'),nR=Math.max(1,sh.racers.length);
+  $('m-vizwrap').style.height=stage?'max(340px, calc(100vh - 430px), '+(60+nR*30)+'px)':Math.max(300,60+nR*(nR>6?44:92))+'px';
+  // Im Bühnenmodus füllt der Hash-Strom die rechte Spalte bis zur Höhe der Rennbahn
+  $('m-rain').style.height=stage?Math.max(130,$('m-vizwrap').clientHeight-330)+'px':'';
+  MV.set(Object.assign(vizData(sh,lv,liveT,null),{empty:CFG.mode==='pcs'?'Noch keine Racer-PCs angemeldet':'Keine Racer'}));
+  const ov=$('m-over');
+  if(s==='finished'&&w){ov.hidden=false;ov.style.setProperty('--c',w.color);$('mo-s').textContent='Sieger Rennen '+sh.raceNo;$('mo-b').textContent=w.name;
+    $('mo-t').textContent=res?(res.payouts.length?res.payouts.length+' richtige'+(res.payouts.length===1?'r Tipp teilt':' Tipps teilen')+' sich '+fmt(res.pool)+' BKC':(res.pool?'Niemand lag richtig · '+fmt(res.pool)+' BKC in den Jackpot':'Diesmal ohne Wetten')):'Auszahlung läuft …'}
+  else if(s==='setup'){ov.hidden=false;ov.style.setProperty('--c','#3ee6ff');$('mo-s').textContent='Rennen '+sh.raceNo;$('mo-b').textContent='Bereit';$('mo-t').textContent='Öffne die Wetten, damit das Publikum setzen kann.'}
+  else ov.hidden=true;
+  // Block-Info
+  if(s==='running'){
+    let tries=0;Object.values(lv.racers||{}).forEach(x=>tries+=x.h||0);const exp=Math.pow(2,sh.bits);
+    $('m-blkh').textContent='Höhe '+sh.height;
+    $('m-block').innerHTML='<div class="kv"><span>Vorgänger</span><code>'+hashHTML(sh.prev,24)+'</code><span>Ziel</span><b>≥ '+sh.bits+' Null-Bits</b><span>Target</span><code>'+hashHTML(targetHex(sh.bits),24)+'</code><span>Erwartet</span><b>≈ '+fmtBig(exp)+' Versuche</b>'+(act?'<span>Versucht</span><b>'+fmtBig(tries)+' ('+fmt(tries/exp*100)+' %)</b>':'')+'</div><div class="formula">SHA-256("BKC|'+sh.height+'|'+esc(sh.prev.slice(0,8))+'…|'+sh.ts+'|&lt;Racer&gt;|&lt;Nonce&gt;")</div>';
+  }else{$('m-blkh').textContent='';$('m-block').innerHTML='<div class="kv"><span>Ziel</span><b>≥ '+sh.bits+' Null-Bits</b><span>Target</span><code>'+hashHTML(targetHex(sh.bits),24)+'</code><span>Erwartet</span><b>≈ '+fmtBig(Math.pow(2,sh.bits))+' Versuche pro Block</b></div><div class="formula">SHA-256("BKC|Höhe|Vorgänger|Zeit|Racer|Nonce")</div>'}
+  // Hash-Strom
+  const rain=(lv.samples||[]).map(([id,h])=>{const r=sh.racers.find(x=>x.id===id);return r?'<div style="--c:'+esc(r.color)+'"><span class="who">'+esc(r.name.slice(0,9))+'</span>'+hashHTML(h)+'</div>':''}).join('');
+  $('m-rain').innerHTML=s==='running'?(rain||'<div>Die ersten Hashes kommen gleich …</div>'):'<div>Während des Rennens rauschen hier echte Hashes vorbei.</div><div>Gold markiert: führende Nullen.</div>';
+  // Blockchain
+  const ck=sh.raceId+'|'+sh.chain.length;
+  if(ck!==chainKey){chainKey=ck;const el=$('m-chain');
+    el.innerHTML=sh.chain.length?sh.chain.map((b,i)=>(i?'<div class="lnk" aria-hidden="true">→</div>':'')+'<div class="blk" style="--c:'+esc(b.color||'#8a98bb')+'"><div class="bh">#'+b.h+'<span>'+esc(b.name)+'</span></div><div class="m">Hash <b>'+hashHTML(b.hash,16)+'</b></div><div class="m">Vorg. '+esc(b.prev.slice(0,12))+'…</div>'+(b.h?'<div class="m">Nonce <b>'+fmt(b.nonce)+'</b></div><div class="m">'+fmtDur(b.dt)+' · '+b.bits+' Bit</div>':'<div class="m">Startpunkt der Kette</div><div class="m">&nbsp;</div>')+'</div>').join(''):'<div class="empty" style="flex:1">Die Kette beginnt mit dem Rennstart (Genesis-Block).</div>';
+    el.scrollLeft=el.scrollWidth}
+  // Steuerung
+  $('m-obs').hidden=act;$('m-ctrlpill').textContent=act?'steuert':'beobachtet';$('m-ctrlpill').className='pill '+(act?'good':'info');
+  // Im Bühnenmodus ist das Pult weg: der nächste Schritt steht als Knopf oben
+  const nx={setup:['Wetten öffnen',openBetting],betting:['Rennen starten',startRace],running:null,finished:['Nächstes Rennen',nextRace]}[s];
+  $('m-act').hidden=!(stage&&act&&nx);if(nx){$('m-act').textContent=nx[0];$('m-act').onclick=nx[1]}
+  $('m-open').hidden=s!=='setup';$('m-start').hidden=s!=='betting';$('m-abort').hidden=s!=='running';$('m-next').hidden=s!=='finished';
+  ['m-open','m-start','m-abort','m-next','m-auto','m-man','i-target','i-bits','i-k','m-solo','m-pcs','m-crowd','m-reset','m-addsolo'].forEach(id=>$(id).disabled=!act);
+  if(s==='running')['i-k','m-solo','m-pcs','m-crowd','m-addsolo'].forEach(id=>$(id).disabled=true);
+  ['solo','pcs','crowd'].forEach(m=>$('m-'+m).classList.toggle('on',CFG.mode===m));
+  $('m-modehint').textContent={solo:'Alle Hashes rechnet dieses Gerät. Das Publikum sieht trotzdem einzelne Rechner.',pcs:'Jeder angemeldete Racer-PC rechnet selbst.',crowd:'Jedes Handy im Publikum rechnet selbst und ist ein eigener Racer. Wer hat die meiste Rechenleistung?'}[CFG.mode]+(s==='running'?' (Wechsel erst nach dem Rennen)':'');
+  const auto=sh.diffMode==='auto';$('m-auto').classList.toggle('on',auto);$('m-man').classList.toggle('on',!auto);$('f-target').hidden=!auto;if(auto)$('i-bits').disabled=true;
+  setVal('i-target',sh.targetSec);setVal('i-bits',sh.bits);setVal('i-k',sh.k);
+  $('o-target').textContent=sh.targetSec+' s';$('o-bits').textContent=sh.bits;$('o-k').textContent=sh.k;
+  $('bits-x').innerHTML='≈ '+fmtBig(Math.pow(2,sh.bits))+' Versuche'+(lv.total>0?' · bei '+fmtRate(lv.total)+' ≈ <b>'+fmtDur(Math.pow(2,sh.bits)/lv.total*1000)+'</b> pro Block':'')+(auto?' · passt sich nach jedem Block an':'');
+  const bt=auto?sh.targetSec*1000:(lv.total>0?Math.pow(2,sh.bits)/lv.total*1000:Infinity);
+  $('m-fc').innerHTML=!fc?'Prognose erscheint, sobald Hashraten gemessen werden (Wetten öffnen).':s==='finished'?'Beendet nach <b>'+(sh.chain.length-1)+'</b> Blöcken in <b>'+fmtDur(sh.raceEnd-sh.raceStart||lv.raceMs)+'</b>.':(s==='running'?'Noch erwartet: ':'Erwartet: ')+'<b>≈ '+nf1.format(fc.expBlocks)+'</b> Blöcke à <b>'+fmtDur(bt)+'</b> → <b>≈ '+fmtDur(fc.expBlocks*bt)+'</b>';
+  // Solo-Racer / PCs
+  $('m-solocard').hidden=CFG.mode!=='solo';$('m-pccard').hidden=CFG.mode!=='pcs';$('m-crowdcard').hidden=CFG.mode!=='crowd';
+  $('m-cpu').textContent=ENG.R?fmtRate(ENG.R)+'/Kern · '+CORES+' Kerne':'';
+  const sk=JSON.stringify(CFG.solo.map(x=>[x.id,x.name,x.hw]))+act+s+sh.racers.map(r=>r.color).join();
+  if(sk!==soloKey&&!$('m-sololist').contains(document.activeElement)){soloKey=sk;
+    const lock=!act||s==='running';
+    $('m-sololist').innerHTML=CFG.solo.map((x,i)=>{const r=sh.racers.find(y=>y.id===x.id);return '<div class="sr"><span class="dot" style="--c:'+esc(r?r.color:PALETTE[i%8])+'"></span><input type="text" data-i="'+i+'" data-f="name" value="'+esc(x.name)+'" maxlength="20" aria-label="Name"'+(lock?' disabled':'')+'><input type="text" data-i="'+i+'" data-f="hw" value="'+esc(x.hw)+'" maxlength="40" aria-label="Hardware"'+(lock?' disabled':'')+'><button class="x" data-del="'+i+'" aria-label="'+esc(x.name)+' entfernen"'+(lock||CFG.solo.length<=1?' disabled':'')+'>×</button><div class="pw"><span>Leistung</span><input type="range" min="5" max="100" step="5" value="'+x.power+'" data-i="'+i+'" data-f="power" aria-label="Leistung '+esc(x.name)+'"'+(act?'':' disabled')+'><output>'+x.power+' %</output></div></div>'}).join('');
+  }
+  CFG.solo.forEach((x,i)=>{const o=$('m-sololist').querySelector('[data-f=power][data-i="'+i+'"]');if(o&&o.nextElementSibling)o.nextElementSibling.textContent=x.power+' %'});
+  const crowd=Object.values(ENG.remote).filter(w=>w.crowd).sort((a,b)=>(b.rate||0)-(a.rate||0));
+  $('m-crowdn').textContent=crowd.filter(fresh).length+' verbunden';
+  $('m-crowdlist').innerHTML=crowd.length?crowd.map(p=>{const r=sh.racers.find(y=>y.id===p.id);return '<div><span class="dot" style="--c:'+esc(r?r.color:'#56648a')+'"></span><span><b>'+esc(p.name)+'</b><small>'+esc(p.hw)+(r?'':' · noch nicht im Rennen')+'</small></span><span class="mono">'+(fresh(p)?fmtRate(p.rate):'<span style="color:var(--bad)">weg</span>')+'</span></div>'}).join(''):'<div class="empty" style="display:block">Noch kein Handy verbunden. Alle Zuschauer, die ein Konto haben und die Seite offen lassen, rechnen automatisch mit.</div>';
+  const pcs=Object.values(ENG.remote).filter(w=>!w.crowd);
+  $('m-pcn').textContent=pcs.filter(fresh).length+' online';
+  $('m-pclist').innerHTML=pcs.length?pcs.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>{const r=sh.racers.find(y=>y.id===p.id);return '<div><span class="dot" style="--c:'+esc(r?r.color:'#56648a')+'"></span><span><b>'+esc(p.name)+'</b><small>'+esc(p.hw)+' · '+p.threads+' Threads</small></span><span class="mono">'+(fresh(p)?fmtRate(p.rate):'<span style="color:var(--bad)">offline</span>')+'</span></div>'}).join(''):'<div class="empty" style="display:block">Noch kein PC angemeldet.</div>';
+  $('m-wlink').textContent=location.href.split('#')[0]+'#worker';
+  // Quoten & Wetten
+  if(!sh.racers.length)$('m-odds').innerHTML='<div class="hint">Noch keine Racer.</div>';
+  else $('m-odds').innerHTML='<div class="scroll"><table><thead><tr><th>Racer</th><th class="n">Anteil</th><th class="n">Sieg</th><th class="n">Einsatz</th><th class="n">Quote</th></tr></thead><tbody>'+sh.racers.map(r=>{const st=pub.stakes[r.id]||0,i=fc?fc.ids.indexOf(r.id):-1;return '<tr><td><span class="dot" style="--c:'+esc(r.color)+'"></span> '+esc(r.name)+'</td><td class="n">'+(fc?fmtPct(fc.share[i]):'–')+'</td><td class="n">'+(fc?fmtPct(fc.p[i]):'–')+'</td><td class="n">'+fmt(st)+'</td><td class="n mono">'+fmtQ(st?pub.pot/st:0)+'</td></tr>'}).join('')+'</tbody></table></div><p class="hint" style="margin:8px 0 0">Anteil = Anteil an der Hashrate (Chance pro Block). Sieg = Monte-Carlo-Schätzung (2000 simulierte Rennen).</p>';
+  $('m-betn').textContent=fmt(pub.nBets)+' Wetten';
+  $('m-bets').innerHTML=(pub.bets||[]).length?'<div class="scroll" style="max-height:220px;overflow:auto"><table><thead><tr><th>Spieler</th><th>auf</th><th class="n">BKC</th></tr></thead><tbody>'+pub.bets.map(b=>{const r=sh.racers.find(x=>x.id===b.r);return '<tr><td>'+esc(b.n)+'</td><td><span class="dot" style="--c:'+esc(r?r.color:'#56648a')+'"></span> '+esc(r?r.name:'?')+'</td><td class="n">'+fmt(b.a)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="hint">Noch keine Wetten in diesem Rennen.</div>';
+  // Log
+  $('m-log').innerHTML=sh.log&&sh.log.length?sh.log.slice(0,25).map(e=>'<li class="k-'+esc(e.k)+'"><time>'+new Date(e.t).toLocaleTimeString('de-DE')+'</time><span>'+esc(e.m)+'</span></li>').join(''):'<li><span></span><span>Noch nichts passiert.</span></li>';
+}
+function setVal(id,v){const el=$(id);if(document.activeElement!==el&&String(el.value)!==String(v))el.value=v}
+
+$('m-open').onclick=openBetting;$('m-start').onclick=startRace;$('m-abort').onclick=abortRace;$('m-next').onclick=nextRace;
+$('m-take').onclick=()=>{takeControl();renderMaster()};
+function setMode(m){if(!ENG.active||ST.status==='running')return;CFG.mode=m;saveCfg();if(ST.status==='setup'||ST.status==='betting')ST.racers=buildRoster();saveShow();dispatch()}
+$('m-solo').onclick=()=>setMode('solo');$('m-pcs').onclick=()=>setMode('pcs');$('m-crowd').onclick=()=>setMode('crowd');
+/* Verstecktes Technik-Panel: nur im Master-Dashboard, 3x schnell auf die Münze tippen oder 3x die Taste T */
+const secret={taps:[],open(){if(S.screen!=='master')return;$('m-secret').hidden=false;renderMaster();$('m-secret-x').focus()},close(){$('m-secret').hidden=true},
+  hit(){const now=performance.now();this.taps=this.taps.filter(t=>now-t<700);this.taps.push(now);if(this.taps.length>=3){this.taps=[];this.open()}}};
+document.querySelector('.top .coin').addEventListener('click',()=>secret.hit());
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('m-secret').hidden)secret.close();
+  else if((e.key==='t'||e.key==='T')&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))secret.hit()});
+$('m-secret-x').onclick=()=>secret.close();
+$('m-secret').addEventListener('click',e=>{if(e.target.id==='m-secret')secret.close()});
+$('m-auto').onclick=()=>{if(!ENG.active)return;ST.diffMode='auto';saveShow()};
+$('m-man').onclick=()=>{if(!ENG.active)return;ST.diffMode='manual';saveShow()};
+$('i-target').oninput=function(){$('o-target').textContent=this.value+' s'};
+$('i-target').onchange=function(){if(!ENG.active)return;ST.targetSec=+this.value;saveShow()};
+$('i-bits').oninput=function(){$('o-bits').textContent=this.value};
+$('i-bits').onchange=function(){if(!ENG.active)return;ST.bits=+this.value;addLog('diff','Schwierigkeit manuell auf '+ST.bits+' Bit gesetzt');saveShow();dispatch()};
+$('i-k').oninput=function(){$('o-k').textContent=this.value};
+$('i-k').onchange=function(){if(!ENG.active||ST.status==='running')return;ST.k=+this.value;saveShow()};
+$('m-sololist').addEventListener('input',e=>{const i=e.target.dataset.i,f=e.target.dataset.f;if(i==null||!CFG.solo[i])return;
+  if(f==='power'){CFG.solo[i].power=+e.target.value;saveCfg();dispatch();renderMaster()}});
+$('m-sololist').addEventListener('change',e=>{const i=e.target.dataset.i,f=e.target.dataset.f;if(i==null||!CFG.solo[i]||f==='power')return;
+  const v=e.target.value.replace(/\s+/g,' ').trim().slice(0,f==='name'?20:40);if(f==='name'&&!v){e.target.value=CFG.solo[i].name;return}
+  CFG.solo[i][f]=v;saveCfg();if(ENG.active&&ST.status!=='running'){ST.racers=buildRoster();saveShow()}soloKey=''});
+$('m-sololist').addEventListener('click',e=>{const i=e.target.dataset.del;if(i==null||!ENG.active||ST.status==='running'||CFG.solo.length<=1)return;CFG.solo.splice(+i,1);saveCfg();ST.racers=buildRoster();saveShow();dispatch();soloKey=''});
+$('m-addsolo').onclick=()=>{if(!ENG.active||ST.status==='running')return;if(CFG.solo.length>=8){toast('Maximal 8 Racer.');return}
+  let n=1;while(CFG.solo.some(s=>s.name==='Racer '+n))n++;CFG.solo.push({id:'pc-'+rid(6),name:'Racer '+n,hw:'Desktop-PC',power:80});saveCfg();ST.racers=buildRoster();saveShow();dispatch();soloKey=''};
+$('m-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('m-wlink').textContent);toast('Adresse kopiert.')}catch(e){toast('Kopieren geht hier nicht – bitte markieren.')}};
+$('m-stage').onclick=()=>{const on=!document.body.classList.contains('stage');document.body.classList.toggle('stage',on);$('m-stage').textContent=on?'Pult zeigen':'Bühnenmodus';renderMaster()};
+$('m-full').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>toast('Vollbild geht hier nicht.'))}catch(e){toast('Vollbild geht hier nicht.')}};
+$('m-reset').onclick=()=>$('m-resetc').hidden=false;$('m-reset-no').onclick=()=>$('m-resetc').hidden=true;
+$('m-reset-bal').onclick=()=>{$('m-resetc').hidden=true;resetShow(false)};$('m-reset-all').onclick=()=>{$('m-resetc').hidden=true;resetShow(true)};
+$('m-logout').onclick=logoutMaster;
+
+/* =====================================================================
+   9) RACER-PC: dieses Gerät rechnet als eigener Racer mit
+   ===================================================================== */
+const RW={joined:false,wid:lsGet('bkc.wid',null),miners:[],ts:[],job:null,jobKey:null,submitted:null,sol:null,sample:'',found:0,beat:null,key:'',wake:null,last:null};
+if(!RW.wid){RW.wid='pc-'+rid(6);lsSet('bkc.wid',RW.wid)}
+$('w-thr').max=CORES;$('w-thr').value=Math.max(1,Math.min(CORES,+lsGet('bkc.wthr',String(Math.max(1,CORES-1)))));
+$('w-name').value=lsGet('bkc.wname','');$('w-hw').value=lsGet('bkc.whw',CORES+' CPU-Kerne');
+$('w-thr').oninput=()=>$('w-thro').textContent=$('w-thr').value+' von '+CORES;
+async function rwJoin(){
+  const key=$('w-key').value.trim()||S.key||'',nm=$('w-name').value.trim().slice(0,20),m=$('w-msg');m.textContent='';
+  if(!nm){m.textContent='Gib dem Racer einen Namen, z. B. „Esprimo 1“.';return}
+  try{await API.call('master/login',{key})}catch(e){m.textContent=e.message;return}
+  RW.key=key;lsSet('bkc.wname',nm);lsSet('bkc.whw',$('w-hw').value.trim());lsSet('bkc.wthr',$('w-thr').value);
+  RW.joined=true;RW.found=0;RW.sol=null;RW.jobKey=undefined;
+  const n=+$('w-thr').value;RW.miners=[];for(let i=0;i<n;i++){const w=new Worker(WORKER_URL);w.onmessage=e=>rwMsg(i,e.data);RW.miners.push(w)}
+  RW.ts=RW.miners.map(()=>({rate:0,best:-1,bestHex:'',jobHashes:0}));
+  rwOnState();rwBeat();RW.beat=setInterval(rwBeat,1000);
+  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>RW.wake=l).catch(()=>{})}catch(e){}
+  renderWorker();
+}
+function rwLeave(){
+  RW.joined=false;clearInterval(RW.beat);RW.miners.forEach(m=>m.terminate());RW.miners=[];RW.job=null;RW.jobKey=null;
+  API.call('worker/leave',{key:RW.key,id:RW.wid}).catch(()=>{});
+  try{if(RW.wake)RW.wake.release()}catch(e){}RW.wake=null;renderWorker();
+}
+function rwOnState(){
+  if(!RW.joined)return;
+  const sh=S.pub&&S.pub.show;let key=null,job=null;
+  const inR=sh&&sh.racers.some(r=>r.id===RW.wid);
+  if(sh&&sh.status==='running'&&inR){key=sh.raceId+':'+sh.height+':'+sh.bits;job={jobId:sh.raceId+':'+sh.height,prefix:'BKC|'+sh.height+'|'+sh.prev+'|'+sh.ts+'|'+RW.wid+'|',bits:sh.bits}}
+  else if(sh&&sh.status==='betting'){key='warm';job={jobId:'warm',prefix:'BKC|warmup|'+RW.wid+'|',bits:257}}
+  if(key===RW.jobKey)return;
+  RW.jobKey=key;RW.job=job;const n=RW.miners.length;
+  RW.ts.forEach(t=>{t.best=-1;t.bestHex='';t.jobHashes=0;if(!job)t.rate=0});
+  RW.miners.forEach((m,i)=>job?m.postMessage({type:'job',jobId:job.jobId,prefix:job.prefix,bits:job.bits,start:i,stride:n,rate:0}):m.postMessage({type:'stop'}));
+}
+function rwMsg(i,m){
+  if(!RW.job||m.jobId!==RW.job.jobId)return;const t=RW.ts[i];if(!t)return;
+  if(m.type==='stat'){t.rate=m.rate;t.best=m.best;t.bestHex=m.bestHex;t.jobHashes=m.jobHashes;RW.sample=m.sample}
+  else if(m.type==='found'){
+    if(RW.submitted===RW.jobKey)return;RW.submitted=RW.jobKey;
+    RW.miners.forEach(x=>x.postMessage({type:'stop'}));RW.found++;
+    RW.sol={jobId:m.jobId,nonce:m.nonce,hash:m.hash};RW.last={h:S.pub.show.height,nonce:m.nonce,hash:m.hash};
+    rwBeat();renderWorker();
+  }
+}
+function rwTotals(){let r=0,b=-1,bh='',h=0;RW.ts.forEach(t=>{r+=t.rate||0;h+=t.jobHashes||0;if(t.best>b){b=t.best;bh=t.bestHex}});return {rate:r,best:b,bestHex:bh,hashes:h}}
+function rwBeat(){
+  if(!RW.joined)return;const T=rwTotals();
+  API.call('worker/beat',{key:RW.key,id:RW.wid,data:{name:lsGet('bkc.wname','PC'),hw:lsGet('bkc.whw',''),rate:Math.round(T.rate),threads:RW.miners.length,jobId:RW.job?RW.job.jobId:null,hashes:T.hashes,best:T.best,bestHex:T.bestHex,sample:RW.sample,sol:RW.sol}})
+    .catch(e=>{if(e.status===403){toast('Master-Key ungültig.');rwLeave()}});
+}
+function renderWorker(){
+  if(S.screen!=='worker')return;
+  $('w-thro').textContent=$('w-thr').value+' von '+CORES;
+  $('w-thrh').textContent='Dieser Rechner hat '+CORES+' logische Kerne. Lass einen frei, damit der Browser flüssig bleibt.';
+  ['w-key','w-name','w-hw','w-thr'].forEach(id=>$(id).disabled=RW.joined);
+  $('w-join').hidden=RW.joined;$('w-leave').hidden=!RW.joined;
+  const sh=S.pub&&S.pub.show,inR=sh&&sh.racers.some(r=>r.id===RW.wid),T=rwTotals(),p=$('w-pill');let t,c;
+  if(!RW.joined){t='nicht angemeldet';c=''}
+  else if(sh&&sh.status==='running'&&inR){t='mint Block #'+sh.height;c='good'}
+  else if(sh&&sh.status==='running'){t='nicht im Rennen (Master im Solo-Modus?)';c='warn'}
+  else if(sh&&sh.status==='betting'&&inR){t='läuft sich warm';c='info'}
+  else if(sh&&sh.status==='betting'){t='wartet – Master im Solo-Modus';c='warn'}
+  else{t='bereit, wartet auf den Master';c='info'}
+  p.textContent=t;p.className='pill '+c;
+  const sc=sh&&sh.scores?sh.scores[RW.wid]||0:0;
+  $('w-stats').innerHTML=[['Hashrate',fmtRate(RW.joined?T.rate:0)],['Threads',RW.joined?RW.miners.length:'–'],['Versuche (Block)',fmtBig(T.hashes)],['Bester Hash',T.best>=0?T.best+' Null-Bits':'–'],['Blöcke im Rennen',sh?sc+' / '+sh.k:'–'],['Lösungen gefunden',RW.found]]
+    .map(x=>'<div class="mst"><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
+  $('w-hash').innerHTML=RW.joined?'<div class="hint">Letzter Versuch</div>'+hashHTML(RW.sample)+(T.bestHex?'<div class="hint" style="margin-top:10px">Bester Hash in diesem Block</div>'+hashHTML(T.bestHex):'')+(RW.last?'<div class="hint" style="margin-top:10px">Zuletzt gefunden (Block #'+RW.last.h+', Nonce '+fmt(RW.last.nonce)+')</div>'+hashHTML(RW.last.hash):''):'<span class="muted">Melde den PC an. Danach siehst du hier seine Hashes.</span>';
+}
+$('w-join').onclick=rwJoin;$('w-leave').onclick=rwLeave;$('w-back').onclick=()=>{if(RW.joined)rwLeave();goto('login')};
+
+/* =====================================================================
+   10) TAKT: regelmäßig den Stand holen
+   ===================================================================== */
+let pollTimer=null,polling=false;
+async function poll(now){
+  clearTimeout(pollTimer);
+  if(polling&&!now){schedule();return}
+  polling=true;
+  try{const st=await API.call('state');S.pub=st;S.pubAt=performance.now()}catch(e){}
+  if(S.screen==='master'&&S.key)await masterFeed();
+  if(S.screen==='worker')rwOnState();
+  cmTick();
+  if(S.screen==='bettor'){const sh=S.pub&&S.pub.show,k=sh?sh.raceId+sh.status:'';if(k!==S.lastK){S.lastK=k;S.changing=false;refreshMe(true)}else refreshMe(false)}
+  if(S.screen==='login'&&S.me&&!S.meInfo)refreshMe(false);
+  polling=false;renderAll();schedule();
+}
+function schedule(){const loc=API.mode==='local';pollTimer=setTimeout(poll,loc?500:S.screen==='login'?3000:S.screen==='bettor'?1500:1000)}
+function renderAll(){
+  renderHeader();
+  if(S.screen==='login')renderLogin();
+  else if(S.screen==='bettor')renderBettor();
+  else if(S.screen==='master')renderMaster();
+  else if(S.screen==='worker')renderWorker();
+}
+setInterval(()=>{if(S.screen==='bettor')renderBettor();else if(S.screen==='worker')renderWorker();else if(S.screen==='master'&&!ENG.active)renderMaster()},500);
+window.addEventListener('hashchange',()=>{if(location.hash==='#worker'&&S.screen!=='worker')goto('worker')});
+
+(async function init(){
+  renderAll();
+  await API.detect();
+  if(location.hash==='#worker')goto('worker');
+  else if(S.key){try{await API.call('master/login',{key:S.key});startMaster();return}catch(e){S.key=null;ssSet('bkc.key',null)}}
+  else if(S.me){goto('login')}
+  poll(true);
+})();
+}
+</script>
+</body>
+</html>
